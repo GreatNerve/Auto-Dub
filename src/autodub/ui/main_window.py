@@ -47,7 +47,6 @@ PERCENT = 100
 LOUDEST_PERCENT = 200
 EARLIEST_SPEECH_MS, LATEST_SPEECH_MS, SPEECH_SHIFT_STEP_MS = -1000, 1000, 50
 SLOWEST_SPEECH, FASTEST_SPEECH, SPEECH_SPEED_STEP = 0.5, 3.0, 0.25
-LOWEST_PITCH_LIMIT_HZ, HIGHEST_PITCH_LIMIT_HZ = 100, 300
 VOICE_SAMPLE_TEXT = "Hello! This is how I will sound."
 VOICE_SAMPLE_SPEED = 1.2
 
@@ -197,15 +196,6 @@ class MainWindow(QMainWindow):
         shift.setToolTip("Below zero, music and effects wait so that speech comes earlier in them")
         shift.valueChanged.connect(lambda value: self._change_mixer("speech_shift_ms", value))
         form.addRow("Speech later (+) or earlier (-)", shift)
-
-        pitch_limit = QDoubleSpinBox(suffix=" Hz", decimals=0)
-        pitch_limit.setRange(LOWEST_PITCH_LIMIT_HZ, HIGHEST_PITCH_LIMIT_HZ)
-        pitch_limit.setValue(self._settings.voice_choice.female_voice_from_hz)
-        pitch_limit.valueChanged.connect(
-            lambda value: setattr(self._settings.voice_choice, "female_voice_from_hz", value)
-        )
-        pitch_limit.setToolTip("About 240 Hz suits anime. For films, try 175 Hz.")
-        form.addRow("Female voice from", pitch_limit)
         return _group("English voices", form)
 
     def _build_loudness(self) -> QGroupBox:

@@ -16,17 +16,16 @@ import numpy as np
 import soundfile
 from scipy.signal import resample_poly
 
-from autodub.audio.pitch import estimate_pitch
 from autodub.audio.sound import SAMPLE_RATE, Samples
 from autodub.audio.tempo import change_tempo
 from autodub.model_store import ModelStore
-from autodub.settings import SpeechSettings, VoiceChoiceSettings
+from autodub.settings import SpeechSettings
 from autodub.speech import voice_director
 from autodub.speech.pace import SpeechPace
 from autodub.speech.speech_engine import KokoroSpeechEngine
-from autodub.speech.voice_chooser import VoiceChooser
 from autodub.speech.voice_director import VoiceDirector
-from autodub.speech.voiceprint import CampPlusVoiceprintMaker
+from autodub.speech.voice_gender import CedGenderListener
+from autodub.speech.voiceprint import SpeakerModelVoiceprintMaker
 from autodub.subtitle_line import SubtitleLine
 
 SPEAKERS = (
@@ -51,7 +50,6 @@ LINES = (
 MUSIC_BELOW_VOICE = 0.32
 SECONDS_UNTIL_SUBTITLE_IS_READ = 0.2
 SOUND_ARRIVES_LATE_SECONDS = 0.1
-PITCH_STEP = SAMPLE_RATE // 5
 
 
 class SimulatedClock:
@@ -79,10 +77,13 @@ def play_scene(speed: float, music: Samples, seed: int = 3, details: bool = True
     store, random = ModelStore(), np.random.default_rng(seed)
     engine = KokoroSpeechEngine(store.path("speech_model"), store.path("speech_voices"))
     settings = SpeechSettings()
-    pace, chooser = SpeechPace(settings), VoiceChooser(VoiceChoiceSettings(), settings)
+    pace = SpeechPace(settings)
     pace.video_plays_at(speed)
-    recogniser = CampPlusVoiceprintMaker(store.path("speaker_model"))
-    director = VoiceDirector(recogniser, chooser, pace, settings)
+    recogniser = SpeakerModelVoiceprintMaker(
+        store.path("speaker_model"), store.path("second_speaker_model")
+    )
+    listener = CedGenderListener(store.path("sound_recogniser"))
+    director = VoiceDirector(recogniser, listener, pace, settings)
 
     script = [(speaker, line) for speaker in SPEAKERS for line in LINES]
     given: defaultdict[str, list[str]] = defaultdict(list)
@@ -94,10 +95,6 @@ def play_scene(speed: float, music: Samples, seed: int = 3, details: bool = True
         mixed = voice + background * (voice.std() / background.std() * MUSIC_BELOW_VOICE)
         heard = change_tempo(mixed.astype(np.float32), speed)
         appeared_at = clock.now
-        for offset in range(0, len(heard), PITCH_STEP):
-            pitch = estimate_pitch(heard[offset : offset + PITCH_STEP])
-            if pitch:
-                chooser.hear(appeared_at + offset / SAMPLE_RATE, pitch)
         given_so_far = [0]
 
         def let_sound_arrive(

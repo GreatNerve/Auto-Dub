@@ -4,15 +4,14 @@ import numpy as np
 import pytest
 
 from autodub.audio.sound import SAMPLE_RATE, Samples
-from autodub.settings import SpeechSettings, VoiceChoiceSettings
+from autodub.settings import SpeechSettings
 from autodub.speech import voice_director
 from autodub.speech.pace import SpeechPace
-from autodub.speech.voice_chooser import VoiceChooser
 from autodub.speech.voice_director import VoiceDirector
 from autodub.speech.voiceprint import Voiceprint
 from autodub.subtitle_line import SubtitleLine
 
-WOMAN_HZ, MAN_HZ = 330, 190
+WOMAN, MAN = 4.0, -4.0
 
 
 class FakeRecogniser:
@@ -22,6 +21,15 @@ class FakeRecogniser:
         person = np.zeros(10, np.float32)
         person[round(float(np.median(voice)) * 10)] = 1
         return person
+
+
+class FakeListener:
+    """Hears whatever femininity the test wants."""
+
+    heard = 0.0
+
+    def femininity(self, _voice: Samples) -> float:
+        return self.heard
 
 
 class Clock:
@@ -43,15 +51,15 @@ class Scene:
 
     def __init__(self, **settings: bool) -> None:
         speech = SpeechSettings(male_voice="am_michael", female_voice="af_heart", **settings)
-        self.chooser = VoiceChooser(VoiceChoiceSettings(), speech)
-        self.director = VoiceDirector(FakeRecogniser(), self.chooser, SpeechPace(speech), speech)
+        self.listener = FakeListener()
+        self.director = VoiceDirector(FakeRecogniser(), self.listener, SpeechPace(speech), speech)
 
-    def line(self, person: int, pitch_hz: float, position: int = 0) -> str:
+    def line(self, person: int, femininity: float, position: int = 0) -> str:
         """Let somebody speak for a second and return the English voice chosen."""
         Clock.now += 2
         now = Clock.now
         self.director.hear(now, np.full(SAMPLE_RATE, person / 10, np.float32))
-        self.chooser.hear(now - 0.5, pitch_hz)
+        self.listener.heard = femininity
         voice = self.director.choose(SubtitleLine("Hello", now - 1, position))
         self.director.line_finished(now - 1, now, 1)
         return voice
@@ -59,10 +67,10 @@ class Scene:
 
 def test_every_character_keeps_an_own_voice() -> None:
     scene = Scene()
-    first = [scene.line(1, WOMAN_HZ), scene.line(2, WOMAN_HZ), scene.line(3, MAN_HZ)]
+    first = [scene.line(1, WOMAN), scene.line(2, WOMAN), scene.line(3, MAN)]
     assert len(set(first)) == 3
     assert [voice[1] for voice in first] == ["f", "f", "m"]
-    assert [scene.line(3, MAN_HZ), scene.line(1, WOMAN_HZ), scene.line(2, WOMAN_HZ)] == [
+    assert [scene.line(3, MAN), scene.line(1, WOMAN), scene.line(2, WOMAN)] == [
         first[2],
         first[0],
         first[1],
@@ -75,40 +83,46 @@ def test_prepares_voices_only_while_there_are_two_to_choose_from() -> None:
     assert simple.director.likely_voices() == ["af_heart", "am_michael"]
 
 
-def test_one_shout_does_not_turn_a_boy_into_a_girl() -> None:
-    scene = Scene()
-    scene.line(1, WOMAN_HZ)
-    scene.line(1, MAN_HZ)
-    scene.line(1, MAN_HZ)
-    assert scene.line(1, MAN_HZ).startswith("am_")
-    assert scene.line(1, WOMAN_HZ).startswith("am_")
+@pytest.mark.parametrize("own_voices", [True, False])
+def test_women_and_men_always_get_different_voices(own_voices: bool) -> None:
+    scene = Scene(voice_for_each_character=own_voices)
+    voices = [scene.line(1, WOMAN), scene.line(2, MAN), scene.line(1, WOMAN), scene.line(2, MAN)]
+    assert [voice[1] for voice in voices] == ["f", "m", "f", "m"]
+
+
+def test_an_unclear_line_follows_what_is_known_about_the_character() -> None:
+    scene = Scene(voice_for_each_character=False)
+    for _ in range(3):
+        scene.line(1, MAN)
+        scene.line(2, WOMAN)
+    assert scene.line(1, 0.5) == "am_michael"
+    assert scene.line(2, -0.5) == "af_heart"
+
+
+def test_a_silent_start_keeps_the_last_speaker() -> None:
+    scene = Scene(voice_for_each_character=False)
+    scene.line(1, MAN)
+    scene.line(0, WOMAN)
+    assert scene.line(0, WOMAN) == "am_michael"
 
 
 def test_the_second_speaker_of_one_subtitle_gets_the_other_voice() -> None:
     scene = Scene()
-    first, second = scene.line(1, WOMAN_HZ), scene.line(2, WOMAN_HZ)
-    assert scene.line(2, WOMAN_HZ, position=0) == second
-    assert scene.line(2, WOMAN_HZ, position=1) == first
+    first, second = scene.line(1, WOMAN), scene.line(2, WOMAN)
+    assert scene.line(2, WOMAN, position=0) == second
+    assert scene.line(2, WOMAN, position=1) == first
 
 
 def test_switched_off_only_men_and_women_differ() -> None:
     scene = Scene(voice_for_each_character=False)
-    voices = [scene.line(1, WOMAN_HZ), scene.line(2, WOMAN_HZ), scene.line(3, MAN_HZ)]
+    voices = [scene.line(1, WOMAN), scene.line(2, WOMAN), scene.line(3, MAN)]
     assert voices == ["af_heart", "af_heart", "am_michael"]
 
 
 def test_can_start_over() -> None:
     scene = Scene()
-    scene.line(1, WOMAN_HZ)
-    scene.line(2, WOMAN_HZ)
+    scene.line(1, WOMAN)
+    scene.line(2, WOMAN)
     scene.director.forget_characters()
     assert scene.director.character_count == 0
-    assert scene.line(2, WOMAN_HZ) == "af_heart"
-
-
-@pytest.mark.parametrize("people", [15])
-def test_many_extras_do_not_fill_the_memory(people: int) -> None:
-    scene = Scene()
-    for person in range(people):
-        scene.line(person % 10, WOMAN_HZ)
-    assert scene.director.character_count <= 12
+    assert scene.line(2, WOMAN) == "af_heart"

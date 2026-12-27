@@ -10,7 +10,7 @@ You found a great show, but it only has subtitles. Reading them means looking aw
 
 | | |
 |---|---|
-| 🎭 **A voice for each character** | Recognises who is speaking by the sound of their voice, and keeps the same English voice for them. |
+| 🎭 **A voice for each character** | Women and men always get fitting voices. Auto-Dub learns by itself who is speaking, so a character who comes back sounds the same again. |
 | 🎵 **Keeps the music** | Only the voices are taken out, and the English voice is as loud as the one it replaces. |
 | ⏩ **Follows your speed** | Watch as fast or as slow as you like. The speech keeps pace with the video. |
 | ⏸️ **Pauses with you** | Pause the video, and the voice waits too. |
@@ -33,7 +33,8 @@ Four small, specialised models work together, all on your own computer:
 |---|---|---|
 | Taking the voices out of the sound | [HT-Demucs](https://github.com/adefossez/demucs) | MIT |
 | Reading the subtitles | [PP-OCR](https://github.com/PaddlePaddle/PaddleOCR) through [RapidOCR](https://github.com/RapidAI/RapidOCR) | Apache 2.0 |
-| Recognising who speaks | [CAM++](https://github.com/modelscope/3D-Speaker) | Apache 2.0 |
+| Recognising who speaks | [CAM++ and ERes2NetV2](https://github.com/modelscope/3D-Speaker) | Apache 2.0 |
+| Telling women from men | [CED](https://github.com/RicherMans/CED) | Apache 2.0 |
 | Speaking English | [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) | Apache 2.0 |
 
 On a laptop with an RTX 3050, a line is typically spoken about a second after its subtitle appears. Music and effects run about half a second behind the picture.
@@ -68,7 +69,6 @@ Then, with Auto-Dub open:
 - **No subtitles are found:** keep part of the video visible, because browsers stop drawing a window that is completely covered. If the letters have no dark outline, untick **Subtitles have a dark outline or box**.
 - **The preview is black:** the site is probably copy-protected. Auto-Dub does not work around that.
 - **Other sounds are dubbed too:** close other tabs that play sound, as a browser is dubbed as a whole.
-- **Men and women are mixed up:** change **Female voice from**. About 240 Hz suits anime, and 175 Hz suits films.
 - **A new show has the wrong voices:** press **Start over** next to **Characters**.
 - **The player stays silent afterwards:** start Auto-Dub again, and it gives the player its volume back.
 
@@ -78,7 +78,7 @@ Log files are in `%APPDATA%\AutoDub`.
 
 ## Good to know
 
-This is a young project, tested so far in Brave and Chrome. It reads English subtitles and speaks English. Characters who sound very alike may share a voice.
+This is a young project, tested so far in Brave and Chrome. It reads English subtitles and speaks English. It gets to know the characters while you watch, so the first lines of a new show may switch voices, and characters who sound very alike may share one.
 
 ## Build your own setup file
 

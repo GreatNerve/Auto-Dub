@@ -64,14 +64,6 @@ class EngineReady:
 
 
 @dataclass(frozen=True)
-class VoicePitch:
-    """Pitch of the original voice in one step of sound, or None if nobody spoke."""
-
-    heard_at: float
-    pitch_hz: float | None
-
-
-@dataclass(frozen=True)
 class HeardSound:
     """Original mono sound as it was recorded, before any delay."""
 
@@ -100,4 +92,4 @@ class EngineFailed:
     message: str
 
 
-Event = EngineReady | VoicePitch | HeardSound | EngineStatus | EngineFailed
+Event = EngineReady | HeardSound | EngineStatus | EngineFailed

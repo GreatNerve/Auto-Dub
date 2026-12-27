@@ -31,15 +31,12 @@ from autodub.audio.messages import (
     SetBypass,
     StartDubbing,
     StopDubbing,
-    VoicePitch,
 )
 from autodub.audio.mixer import Mixer
-from autodub.audio.pitch import estimate_pitch
 from autodub.audio.player_capture import PlayerCapture, amplify_hidden_sound
 from autodub.audio.player_volume import PlayerVolume, VolumeRecord, restore_volumes
 from autodub.audio.sound import (
     CHANNELS,
-    SAMPLE_RATE,
     Samples,
     milliseconds_to_samples,
     samples_to_milliseconds,
@@ -103,27 +100,24 @@ class DubbingSession:
         """Play English speech as loud as the voice it replaces."""
         self._mixer.add_speech(self._voice_loudness.match(speech))
 
-    def process_next_step(self) -> VoicePitch | None:
-        """Separate one step of sound if enough was recorded, and report the voice pitch."""
+    def process_next_step(self) -> bool:
+        """Separate one step of sound. Returns False if not enough was recorded yet."""
         self._collect_recorded_sound()
         step_samples = self._remover.step_samples
         if len(self._recorded) < step_samples:
-            return None
+            return False
         step, self._recorded = self._recorded[:step_samples], self._recorded[step_samples:]
         if len(self._recorded) >= MOST_WAITING_STEPS * step_samples:
             self._late_steps += 1
             self._mixer.add_original(self._remover.pass_through(step))
-            return None
+            return True
 
-        # The middle of the step that comes out now was played this long ago.
-        age_samples = len(self._recorded) + self._remover.lookahead_samples + step_samples // 2
-        heard_at = time.time() - age_samples / SAMPLE_RATE
         started = time.perf_counter()
         separated = self._remover.separate(step)
         self._separation_ms = (time.perf_counter() - started) * 1000
         self._mixer.add_original(separated)
         self._voice_loudness.hear(separated.voice)
-        return VoicePitch(heard_at, estimate_pitch(separated.voice.mean(axis=1)))
+        return True
 
     def take_heard_sound(self) -> HeardSound | None:
         """Return the sound recorded since the last call, once there is enough of it."""
@@ -214,12 +208,11 @@ class AudioEngine:
             while self._carry_out_commands() and not _application_is_gone():
                 if self._session is None:
                     continue
-                pitch = self._session.process_next_step()
+                was_busy = self._session.process_next_step()
                 heard = self._session.take_heard_sound()
                 if heard is not None:
                     self._events.put(heard)
-                if pitch is not None:
-                    self._events.put(pitch)
+                if was_busy:
                     continue
                 time.sleep(IDLE_WAIT_SECONDS)
                 # Only measured when idle, as sound recorded during a step is not counted yet.

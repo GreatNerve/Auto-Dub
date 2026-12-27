@@ -39,7 +39,6 @@ RESULTS_FOLDER = Path(__file__).parent / "results"
 PAGE_TITLE = "AutoDub live test"
 TITLE_FIELDS = 3
 # The speakers of the scene have normal voices, not anime voices.
-NORMAL_FEMALE_VOICE_HZ = 165
 PAUSE_BETWEEN_LINES_SECONDS = 0.35
 SILENCE_BEFORE_SECONDS = 4.0
 FEMALE, MALE = "af_bella", "am_adam"
@@ -225,7 +224,6 @@ def main() -> None:
     options = parser.parse_args()
 
     settings = Settings(subtitles=SubtitleSettings(area=(0.02, 0.8, 0.98, 0.98)))
-    settings.voice_choice.female_voice_from_hz = NORMAL_FEMALE_VOICE_HZ
     observer = Observer()
     pipeline = DubbingPipeline(settings, observer)
     pipeline.load()

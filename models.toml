@@ -27,3 +27,17 @@ version = "3D-Speaker CAM++ zh-en advanced"
 source = "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
 licence = "Apache-2.0"
 sha256 = "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b"
+
+[second_speaker_model]
+file = "3dspeaker_speech_eres2netv2_sv_zh-cn_16k-common.onnx"
+version = "3D-Speaker ERes2NetV2 zh-cn"
+source = "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_eres2netv2_sv_zh-cn_16k-common.onnx"
+licence = "Apache-2.0"
+sha256 = "eda0bf86422a9725a3523d5a1d3d75dedf340664e0ba65cfc1c7b2a78b6cf0b5"
+
+[sound_recogniser]
+file = "ced-base-int8.onnx"
+version = "CED base, AudioSet, int8"
+source = "https://huggingface.co/k2-fsa/sherpa-onnx-ced-base-audio-tagging-2024-04-19/resolve/main/model.int8.onnx"
+licence = "Apache-2.0"
+sha256 = "05c59be9615f6e24a34534ab8d7be782c912ac241d5ed73989b75177becdd312"

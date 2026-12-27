@@ -7,13 +7,12 @@ from typing import Protocol, TypeAlias
 
 import numpy as np
 import onnxruntime
-from kaldi_native_fbank import FbankOptions, OnlineFbank
+from kaldi_native_fbank import FbankOptions
 from numpy.typing import NDArray
-from scipy.signal import resample_poly
 
 from autodub.audio.sound import SAMPLE_RATE, Samples
+from autodub.speech.frequency_bands import measure_bands
 
-MODEL_SAMPLE_RATE = 16_000
 FREQUENCY_BANDS = 80
 RECOGNITION_THREADS = 2
 
@@ -28,27 +27,24 @@ class VoiceprintMaker(Protocol):
         """Return the voiceprint of mono sound at normal playback speed."""
 
 
-def similarity(first: Voiceprint, second: Voiceprint) -> float:
-    """Return how alike two voices are. 1 means the same, around 0 means unrelated."""
-    return float(first @ second)
-
-
-def normalised(voiceprint: Voiceprint) -> Voiceprint:
-    """Scale a voiceprint to length one."""
-    scaled: Voiceprint = (voiceprint / (np.linalg.norm(voiceprint) + 1e-9)).astype(np.float32)
+def normalised(voiceprints: NDArray[np.floating]) -> NDArray[np.float32]:
+    """Scale one voiceprint, or each row of several, to length one."""
+    lengths = np.linalg.norm(voiceprints, axis=-1, keepdims=True)
+    scaled: NDArray[np.float32] = (voiceprints / (lengths + 1e-9)).astype(np.float32)
     return scaled
 
 
-class CampPlusVoiceprintMaker:
-    """Describes voices with the CAM++ speaker recognition model."""
+class SpeakerModelVoiceprintMaker:
+    """Describes voices with several speaker recognition models, which correct each other."""
 
-    def __init__(self, model_path: Path) -> None:
-        """Load the model."""
+    def __init__(self, *model_paths: Path) -> None:
+        """Load the models."""
         options = onnxruntime.SessionOptions()
         options.intra_op_num_threads = RECOGNITION_THREADS
-        self._session = onnxruntime.InferenceSession(
-            str(model_path), options, providers=["CPUExecutionProvider"]
-        )
+        self._sessions = [
+            onnxruntime.InferenceSession(str(path), options, providers=["CPUExecutionProvider"])
+            for path in model_paths
+        ]
 
     def warm_up(self) -> None:
         """Run once so that the first real line is not slow."""
@@ -56,20 +52,10 @@ class CampPlusVoiceprintMaker:
 
     def describe(self, voice: Samples) -> Voiceprint:
         """Return the voiceprint of mono sound at normal playback speed."""
-        bands = _frequency_bands(resample_poly(voice, MODEL_SAMPLE_RATE, SAMPLE_RATE))
+        options = FbankOptions()
+        options.mel_opts.num_bins = FREQUENCY_BANDS
+        bands = measure_bands(voice, options)
         # Removing the average hides the loudness and tone of the recording itself.
         bands -= bands.mean(axis=0)
-        output = self._session.run(None, {"x": bands[None]})[0]
-        return normalised(np.asarray(output)[0])
-
-
-def _frequency_bands(sound: NDArray[np.floating]) -> NDArray[np.float32]:
-    options = FbankOptions()
-    options.frame_opts.samp_freq = MODEL_SAMPLE_RATE
-    options.frame_opts.dither = 0
-    options.frame_opts.snip_edges = False
-    options.mel_opts.num_bins = FREQUENCY_BANDS
-    analysis = OnlineFbank(options)
-    analysis.accept_waveform(MODEL_SAMPLE_RATE, sound.astype(np.float32).tolist())
-    analysis.input_finished()
-    return np.stack([analysis.get_frame(index) for index in range(analysis.num_frames_ready)])
+        opinions = [session.run(None, {"x": bands[None]})[0][0] for session in self._sessions]
+        return normalised(np.concatenate([normalised(opinion) for opinion in opinions]))

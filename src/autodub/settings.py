@@ -60,17 +60,6 @@ class SpeechSettings:
 
 
 @dataclass
-class VoiceChoiceSettings:
-    """How a male or female voice is picked from the original voice."""
-
-    # Measured in anime: boys speak around 210 Hz and girls around 340 Hz. In films with
-    # normal voices, about 175 Hz separates men and women.
-    female_voice_from_hz: float = 240.0
-    # The original voice may start slightly before its subtitle.
-    listen_before_line_seconds: float = 0.1
-
-
-@dataclass
 class HotkeySettings:
     """System-wide keyboard shortcuts."""
 
@@ -85,7 +74,6 @@ class Settings:
     mixer: MixerSettings = field(default_factory=MixerSettings)
     subtitles: SubtitleSettings = field(default_factory=SubtitleSettings)
     speech: SpeechSettings = field(default_factory=SpeechSettings)
-    voice_choice: VoiceChoiceSettings = field(default_factory=VoiceChoiceSettings)
     hotkeys: HotkeySettings = field(default_factory=HotkeySettings)
 
     def save(self, path: Path = SETTINGS_FILE) -> None:

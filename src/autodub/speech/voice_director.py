@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import statistics
 import threading
 import time
 from collections import Counter
@@ -10,15 +11,10 @@ from autodub.audio.recent_sound import RecentSound
 from autodub.audio.sound import SAMPLE_RATE, Samples
 from autodub.audio.tempo import change_tempo
 from autodub.settings import SpeechSettings
-from autodub.speech.character_memory import (
-    ALIKE_AS_A_WHOLE,
-    ALIKE_FROM_THE_START,
-    Character,
-    CharacterMemory,
-)
+from autodub.speech.character_memory import Character, CharacterMemory, VoiceSound
 from autodub.speech.pace import SpeechPace
-from autodub.speech.voice_chooser import VoiceChooser
-from autodub.speech.voiceprint import Voiceprint, VoiceprintMaker
+from autodub.speech.voice_gender import GenderListener
+from autodub.speech.voiceprint import VoiceprintMaker
 from autodub.subtitle_line import SubtitleLine
 
 # From the best sounding voices to the plainest. Those not listed are used last.
@@ -49,32 +45,42 @@ MALE_VOICES = (
     "bm_daniel",
 )
 # Sound needed to recognise somebody, in seconds of the video itself.
-SHORTEST_START_SECONDS = 0.65
+WANTED_START_SECONDS = 0.9
+SHORTEST_START_SECONDS = 0.5
 SHORTEST_LINE_SECONDS = 0.9
-LONGEST_WAIT_SECONDS = 0.7
+LONGEST_WAIT_SECONDS = 0.6
 WAIT_STEP_SECONDS = 0.02
-LINES_BEFORE_VOICE_IS_FINAL = 5
+# Below this loudness nobody is speaking.
+QUIETEST_SPEECH = 0.002
+# Lines of a character that count when deciding whether it is a woman or a man.
+LINES_FOR_GENDER = 6
+# Closer to zero than this, a character keeps the voice they have.
+LEAST_DOUBTFUL_FEMININITY = 0.5
 
 
 class VoiceDirector:
-    """Gives every character an own voice, or only tells men and women apart."""
+    """Recognises who speaks and gives them a fitting English voice.
+
+    Women and men always get different voices. If wanted, every character has an own one.
+    """
 
     def __init__(
         self,
         recogniser: VoiceprintMaker,
-        chooser: VoiceChooser,
+        listener: GenderListener,
         pace: SpeechPace,
         settings: SpeechSettings,
     ) -> None:
         """Start without knowing any characters."""
         self._recogniser = recogniser
-        self._chooser = chooser
+        self._listener = listener
         self._pace = pace
         self._settings = settings
         self._sound = RecentSound()
         self._lock = threading.RLock()
         self._memory = CharacterMemory()
         self._speaking: tuple[float, Character] | None = None
+        self._last_was_female = True
 
     def hear(self, ended_at: float, sound: Samples) -> None:
         """Listen to the original sound."""
@@ -89,7 +95,7 @@ class VoiceDirector:
     @property
     def character_count(self) -> int:
         """How many characters are known."""
-        return len(self._memory.recent)
+        return len(self._memory.characters)
 
     def likely_voices(self) -> list[str]:
         """Return the voices worth preparing before it is known who speaks.
@@ -103,80 +109,60 @@ class VoiceDirector:
 
     def choose(self, line: SubtitleLine) -> str:
         """Return the voice for a line that has just started."""
-        if not self._settings.voice_for_each_character:
-            return self._chooser.choose(line.appeared_at)
-        start = self._wait_for_start_of_line(line)
+        start = self._listen_to_start(line)
         with self._lock:
             character = self._recognise(line, start)
-            self._memory.speaks_now(character)
             if line.speaker_position == 0:
                 self._speaking = (line.appeared_at, character)
+            self._last_was_female = self._is_female(character, start)
+            if not self._settings.voice_for_each_character:
+                return self._common_voice(self._last_was_female)
+            if not character.english_voice:
+                character.english_voice = self._unused_voice(self._last_was_female)
             return character.english_voice
 
     def line_finished(self, appeared_at: float, disappeared_at: float, speaker_count: int) -> None:
         """Learn from a whole line, which describes a voice better than its start did."""
-        if not self._settings.voice_for_each_character or speaker_count > 1:
+        if speaker_count > 1:
             return
-        pitch_hz = self._chooser.typical_pitch(appeared_at, disappeared_at)
-        if pitch_hz is None:
+        # Looked up first, because the next line may start while this one is being described.
+        guess = self._guess_for(appeared_at)
+        heard = self._sound.between(appeared_at, disappeared_at)
+        if self._seconds_in_video(heard) < SHORTEST_LINE_SECONDS or _is_silent(heard):
             return
-        voiceprint = self._describe(
-            self._sound.between(appeared_at, disappeared_at), SHORTEST_LINE_SECONDS
-        )
-        if voiceprint is None:
-            return
+        sound = self._describe(heard)
         with self._lock:
-            guessed = self._guessed_character(appeared_at)
-            is_guess_new = guessed is not None and guessed.lines_heard == 0
-            character = self._memory.find(voiceprint, ALIKE_AS_A_WHOLE)
-            if character is None:
-                if guessed is not None and is_guess_new:
-                    character = guessed
-                else:
-                    is_female = self._chooser.is_female(pitch_hz)
-                    character = self._memory.add(voiceprint, self._unused_voice(is_female))
-            elif guessed is not None and is_guess_new and character is not guessed:
-                self._memory.remove(guessed)
-            character.line_pitches.append(pitch_hz)
-            character.learn(voiceprint)
-            self._memory.merge_with_double(character)
-            if character in self._memory:
+            self._memory.learn(sound, guess)
+            for character in self._memory.characters:
                 self._correct_voice(character)
 
-    def _recognise(self, line: SubtitleLine, start: Voiceprint | None) -> Character:
-        recent = self._memory.recent
-        if line.speaker_position > 0 and len(recent) > 1:
+    def _recognise(self, line: SubtitleLine, start: VoiceSound | None) -> Character:
+        known = self._memory.characters
+        if line.speaker_position > 0 and len(known) > 1:
             # The second speaker of a subtitle is most likely the other one in the conversation.
-            return recent[1]
-        if start is None and recent:
-            return recent[0]
-        known = self._memory.find(start, ALIKE_FROM_THE_START) if start is not None else None
-        if known is not None:
-            return known
-        voice = self._unused_voice(self._chooser.sounds_female(line.appeared_at))
+            return known[1]
         if start is None:
-            start = self._recogniser.describe(self._sound.between(0, time.time())[-SAMPLE_RATE:])
-        return self._memory.add(start, voice)
+            return known[0] if known else self._memory.new_character()
+        return self._memory.recognise(start) or self._memory.new_character()
 
-    def _wait_for_start_of_line(self, line: SubtitleLine) -> Voiceprint | None:
+    def _listen_to_start(self, line: SubtitleLine) -> VoiceSound | None:
         """Describe the first moments of a line, waiting briefly if too little was heard."""
         deadline = time.monotonic() + LONGEST_WAIT_SECONDS
         while True:
             heard = self._sound.between(line.appeared_at, time.time())
-            if self._seconds_in_video(heard) >= SHORTEST_START_SECONDS:
+            if self._seconds_in_video(heard) >= WANTED_START_SECONDS:
                 break
             if time.monotonic() > deadline:
-                return None
+                break
             time.sleep(WAIT_STEP_SECONDS)
-        if self._chooser.typical_pitch(line.appeared_at, time.time()) is None:
+        if self._seconds_in_video(heard) < SHORTEST_START_SECONDS or _is_silent(heard):
             return None
-        return self._describe(heard, SHORTEST_START_SECONDS)
+        return self._describe(heard)
 
-    def _describe(self, heard: Samples, shortest_seconds: float) -> Voiceprint | None:
-        if self._seconds_in_video(heard) < shortest_seconds:
-            return None
+    def _describe(self, heard: Samples) -> VoiceSound:
         # Voices are recognised best at the speed at which people really speak.
-        return self._recogniser.describe(change_tempo(heard, 1 / self._playback_speed))
+        voice = change_tempo(heard, 1 / self._playback_speed)
+        return VoiceSound(self._recogniser.describe(voice), self._listener.femininity(voice))
 
     def _seconds_in_video(self, heard: Samples) -> float:
         return len(heard) / SAMPLE_RATE * self._playback_speed
@@ -185,25 +171,37 @@ class VoiceDirector:
     def _playback_speed(self) -> float:
         return self._pace.playback_speed or 1.0
 
-    def _guessed_character(self, appeared_at: float) -> Character | None:
-        if self._speaking is None or self._speaking[0] != appeared_at:
-            return None
-        character = self._speaking[1]
-        return character if character in self._memory else None
+    def _guess_for(self, appeared_at: float) -> Character:
+        """Return who was thought to speak the line that appeared at this moment."""
+        if self._speaking is not None and self._speaking[0] == appeared_at:
+            return self._speaking[1]
+        return self._memory.new_character()
+
+    def _is_female(self, character: Character, start: VoiceSound | None = None) -> bool:
+        """Judge by the last lines of a character, and by the start of the one spoken now."""
+        opinions = self._memory.femininity(character)[-LINES_FOR_GENDER:]
+        if start is not None:
+            opinions.append(start.femininity)
+        return statistics.fmean(opinions) > 0 if opinions else self._last_was_female
 
     def _correct_voice(self, character: Character) -> None:
-        """Swap the voice of a new character whose lines show it is a man or a woman after all."""
-        if character.pitch_hz is None or character.lines_heard > LINES_BEFORE_VOICE_IS_FINAL:
+        """Swap the voice of a character whose lines show it is a man or a woman after all."""
+        typical = statistics.fmean(self._memory.femininity(character)[-LINES_FOR_GENDER:])
+        if not character.english_voice or abs(typical) < LEAST_DOUBTFUL_FEMININITY:
             return
-        is_female = self._chooser.is_female(character.pitch_hz)
-        if (character.english_voice[1] == "f") != is_female:
-            character.english_voice = self._unused_voice(is_female)
+        if (character.english_voice[1] == "f") != (typical > 0):
+            character.english_voice = self._unused_voice(typical > 0)
+
+    def _common_voice(self, is_female: bool) -> str:
+        return self._settings.female_voice if is_female else self._settings.male_voice
 
     def _unused_voice(self, is_female: bool) -> str:
         """Return the best voice that nobody has yet, or the one used least."""
-        if is_female:
-            voices = dict.fromkeys((self._settings.female_voice, *FEMALE_VOICES))
-        else:
-            voices = dict.fromkeys((self._settings.male_voice, *MALE_VOICES))
-        taken = Counter(character.english_voice for character in self._memory.recent)
-        return min(voices, key=lambda voice: taken[voice])
+        voices = FEMALE_VOICES if is_female else MALE_VOICES
+        taken = Counter(character.english_voice for character in self._memory.characters)
+        choices = dict.fromkeys((self._common_voice(is_female), *voices))
+        return min(choices, key=lambda voice: taken[voice])
+
+
+def _is_silent(heard: Samples) -> bool:
+    return float(abs(heard).max(initial=0)) < QUIETEST_SPEECH

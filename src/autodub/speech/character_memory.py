@@ -1,21 +1,42 @@
-"""Remembers the characters of a video by the sound of their voices."""
+"""Learns the characters of a video by itself, by grouping lines that sound alike.
+
+Every line heard is kept. After each new line all of them are grouped afresh, so that an early
+mistake is corrected once more is known, and somebody who returns is recognised by everything
+they have said before.
+"""
 
 from __future__ import annotations
 
 import statistics
-from dataclasses import dataclass, field
+from collections import Counter
+from dataclasses import dataclass
 
 import numpy as np
+from numpy.typing import NDArray
+from scipy.cluster.hierarchy import fcluster, linkage
 
-from autodub.speech.voiceprint import Voiceprint, normalised, similarity
+from autodub.speech.voiceprint import Voiceprint, normalised
 
-# The first moments of a line say less about a voice than the whole line does.
-ALIKE_FROM_THE_START = 0.22
-ALIKE_AS_A_WHOLE = 0.42
-# Two characters this alike are one person who was split by mistake.
-ALIKE_ENOUGH_TO_MERGE = 0.66
-MOST_WEIGHT = 15
-MOST_CHARACTERS = 12
+# Tuned with random conversations between 18 Japanese voice actors, see the design document.
+FARTHEST_WITHIN_GROUP = 1.7
+LEAST_ALIKE = 0.0
+MOST_LINES = 200
+# With few lines, their average is not yet typical for the voices of the video.
+LINES_BEFORE_AVERAGE_COUNTS = 2
+# How much it matters that two voices are both female or both male.
+GENDER_WEIGHT = 0.39
+GENDER_CLEARNESS = 1.5
+# Beyond this, a voice is clearly a woman's or a man's.
+CLEAR_FEMININITY = 1.0
+
+
+@dataclass(frozen=True)
+class VoiceSound:
+    """What a piece of speech sounds like."""
+
+    voiceprint: Voiceprint
+    # Above zero for a woman, below zero for a man.
+    femininity: float
 
 
 @dataclass(eq=False)
@@ -23,93 +44,89 @@ class Character:
     """Somebody who speaks in the video, and the English voice they were given."""
 
     number: int
-    voiceprint: Voiceprint
-    english_voice: str
-    lines_heard: int = 0
-    last_spoke: int = 0
-    # The typical pitch of each line, as one line alone can be a shout or a whisper.
-    line_pitches: list[float] = field(default_factory=list)
-
-    @property
-    def pitch_hz(self) -> float | None:
-        """The typical pitch of this character, if known."""
-        return statistics.median(self.line_pitches) if self.line_pitches else None
-
-    def learn(self, voiceprint: Voiceprint) -> None:
-        """Improve the voiceprint with another whole line."""
-        weight = min(self.lines_heard, MOST_WEIGHT)
-        self.voiceprint = normalised(np.asarray(self.voiceprint * weight + voiceprint, np.float32))
-        self.lines_heard += 1
+    english_voice: str = ""
 
 
 class CharacterMemory:
-    """The characters heard so far, most recent speaker first."""
+    """The characters heard so far."""
 
     def __init__(self) -> None:
         """Start without any characters."""
-        self._characters: list[Character] = []
-        self._turn = 0
+        self._lines: list[tuple[VoiceSound, Character]] = []
         self._next_number = 1
 
     @property
-    def recent(self) -> list[Character]:
+    def characters(self) -> list[Character]:
         """All characters, those who spoke last first."""
-        return sorted(self._characters, key=lambda one: one.last_spoke, reverse=True)
+        return list(dict.fromkeys(character for _, character in reversed(self._lines)))
 
-    def find(self, voiceprint: Voiceprint, least_similarity: float) -> Character | None:
-        """Return the most similar character, if anyone is similar enough."""
-        best = max(
-            self._characters,
-            key=lambda character: similarity(character.voiceprint, voiceprint),
-            default=None,
-        )
-        if best is None or similarity(best.voiceprint, voiceprint) < least_similarity:
-            return None
-        return best
-
-    def add(self, voiceprint: Voiceprint, english_voice: str) -> Character:
-        """Remember somebody new, forgetting who matters least if there are too many."""
-        if len(self._characters) >= MOST_CHARACTERS:
-            self.remove(min(self._characters, key=lambda one: (one.lines_heard, one.last_spoke)))
-        character = Character(self._next_number, voiceprint, english_voice)
+    def new_character(self) -> Character:
+        """Return somebody new, who is remembered from their first whole line on."""
+        character = Character(self._next_number)
         self._next_number += 1
-        self._characters.append(character)
         return character
 
-    def remove(self, character: Character) -> None:
-        """Forget somebody who turned out to be another character."""
-        self._characters.remove(character)
+    def recognise(self, sound: VoiceSound) -> Character | None:
+        """Return the known character who sounds most like this, or None if nobody does."""
+        if not self._lines:
+            return None
+        average = self._average_voiceprint()
+        known = _positions([line for line, _ in self._lines], average)
+        heard = _positions([sound], average)[0]
+        likeness = {}
+        for character in self.characters:
+            if self._clearly_differs(sound.femininity, character):
+                continue
+            theirs = [speaker is character for _, speaker in self._lines]
+            likeness[character] = float(heard @ normalised(known[theirs].mean(axis=0)))
+        best = max(likeness, key=lambda character: likeness[character], default=None)
+        return best if best is not None and likeness[best] >= LEAST_ALIKE else None
 
-    def merge_with_double(self, character: Character) -> None:
-        """Join a character with another one that turns out to be the same person."""
-        others = [other for other in self._characters if other is not character]
-        double = max(
-            others,
-            key=lambda other: similarity(other.voiceprint, character.voiceprint),
-            default=None,
-        )
-        if (
-            double is None
-            or similarity(double.voiceprint, character.voiceprint) < ALIKE_ENOUGH_TO_MERGE
-        ):
-            return
-        kept, dropped = sorted((character, double), key=lambda one: one.lines_heard, reverse=True)
-        lines = kept.lines_heard + dropped.lines_heard
-        kept.voiceprint = normalised(
-            np.asarray(
-                kept.voiceprint * kept.lines_heard + dropped.voiceprint * dropped.lines_heard,
-                np.float32,
-            )
-        )
-        kept.line_pitches += dropped.line_pitches
-        kept.lines_heard, kept.last_spoke = lines, max(kept.last_spoke, dropped.last_spoke)
-        self.remove(dropped)
+    def learn(self, sound: VoiceSound, guess: Character) -> Character:
+        """Remember a whole line, group all lines afresh and return who really said this one."""
+        self._lines = [*self._lines, (sound, guess)][-MOST_LINES:]
+        if len(self._lines) > 1:
+            self._group()
+        return self._lines[-1][1]
 
-    def speaks_now(self, character: Character) -> None:
-        """Note who speaks, as the same people usually speak next."""
-        self._turn += 1
-        character.last_spoke = self._turn
+    def femininity(self, character: Character) -> list[float]:
+        """Return how female each line of a character sounded."""
+        return [sound.femininity for sound, speaker in self._lines if speaker is character]
 
-    def __contains__(self, character: Character) -> bool:
-        """Whether this character is still remembered."""
-        return character in self._characters
+    def _clearly_differs(self, femininity: float, character: Character) -> bool:
+        """Whether one is clearly a woman and the other a man, who are never the same person."""
+        typical = statistics.fmean(self.femininity(character))
+        return abs(femininity) > CLEAR_FEMININITY and femininity * typical < 0
+
+    def _group(self) -> None:
+        sounds = [sound for sound, _ in self._lines]
+        positions = _positions(sounds, self._average_voiceprint())
+        groups = fcluster(linkage(positions, "ward"), FARTHEST_WITHIN_GROUP, "distance")
+        speakers = [speaker for _, speaker in self._lines]
+        taken: set[Character] = set()
+        # The largest groups choose first who they are: whoever said most of their lines.
+        for group, _ in Counter(groups.tolist()).most_common():
+            members = np.flatnonzero(groups == group)
+            candidates = Counter(self._lines[index][1] for index in members).most_common()
+            free = [character for character, _ in candidates if character not in taken]
+            character = free[0] if free else self.new_character()
+            taken.add(character)
+            for index in members:
+                speakers[index] = character
+        self._lines = list(zip(sounds, speakers, strict=True))
+
+    def _average_voiceprint(self) -> NDArray[np.float32]:
+        voiceprints = [sound.voiceprint for sound, _ in self._lines]
+        total: NDArray[np.float32] = np.sum(voiceprints, axis=0)
+        return total / np.float32(len(voiceprints) + LINES_BEFORE_AVERAGE_COUNTS)
+
+
+def _positions(sounds: list[VoiceSound], average: NDArray[np.float32]) -> NDArray[np.float32]:
+    """Place voices in space so that those of one person lie close together.
+
+    What all voices of a video share is taken away, as it only hides who is who.
+    """
+    voiceprints = normalised(np.stack([sound.voiceprint for sound in sounds]) - average)
+    femininity = np.array([sound.femininity for sound in sounds], np.float32)
+    gender = GENDER_WEIGHT * np.tanh(femininity / GENDER_CLEARNESS)
+    return np.column_stack([voiceprints, gender]).astype(np.float32)

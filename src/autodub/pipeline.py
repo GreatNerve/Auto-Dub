@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Protocol
 
 from autodub.audio.engine_client import AudioEngineClient
@@ -19,7 +20,6 @@ from autodub.audio.messages import (
     SetBypass,
     StartDubbing,
     StopDubbing,
-    VoicePitch,
 )
 from autodub.audio.sound import Samples
 from autodub.model_store import ModelStore
@@ -28,9 +28,9 @@ from autodub.settings import Settings
 from autodub.speech.narrator import Narrator
 from autodub.speech.pace import SpeechPace
 from autodub.speech.speech_engine import KokoroSpeechEngine
-from autodub.speech.voice_chooser import VoiceChooser
 from autodub.speech.voice_director import VoiceDirector
-from autodub.speech.voiceprint import CampPlusVoiceprintMaker
+from autodub.speech.voice_gender import CedGenderListener
+from autodub.speech.voiceprint import SpeakerModelVoiceprintMaker
 from autodub.subtitles.subtitle_watcher import SubtitleWatcher
 from autodub.subtitles.text_reader import RapidOcrTextReader
 from autodub.subtitles.window_capture import WindowCapture, is_black
@@ -71,6 +71,7 @@ class DubbingPipeline:
         self._closing = threading.Event()
         self._stop_watching = threading.Event()
         self._watching: threading.Thread | None = None
+        self._learning = ThreadPoolExecutor(1, "learning")
 
     def load(self) -> None:
         """Load all models. Takes several seconds, so call it from a background thread."""
@@ -81,11 +82,14 @@ class DubbingPipeline:
         self.speech_engine = speech_engine
         self._reader = RapidOcrTextReader()
         self._reader.warm_up()
-        self._chooser = VoiceChooser(self._settings.voice_choice, self._settings.speech)
         self._pace = SpeechPace(self._settings.speech)
-        recogniser = CampPlusVoiceprintMaker(store.path("speaker_model"))
+        recogniser = SpeakerModelVoiceprintMaker(
+            store.path("speaker_model"), store.path("second_speaker_model")
+        )
         recogniser.warm_up()
-        self._director = VoiceDirector(recogniser, self._chooser, self._pace, self._settings.speech)
+        listener = CedGenderListener(store.path("sound_recogniser"))
+        listener.warm_up()
+        self._director = VoiceDirector(recogniser, listener, self._pace, self._settings.speech)
         self._narrator = Narrator(
             speech_engine,
             self._director,
@@ -168,6 +172,7 @@ class DubbingPipeline:
         if hasattr(self, "_narrator"):
             self.stop()
             self._narrator.close()
+        self._learning.shutdown()
         if hasattr(self, "_audio"):
             self._audio.close(CLOSING_SECONDS)
 
@@ -195,8 +200,6 @@ class DubbingPipeline:
     def _handle_audio_events(self) -> None:
         while not self._closing.is_set():
             match self._audio.next_event(EVENT_WAIT_SECONDS):
-                case VoicePitch(heard_at=heard_at, pitch_hz=float(pitch_hz)):
-                    self._chooser.hear(heard_at, pitch_hz)
                 case HeardSound(ended_at=ended_at, sound=sound):
                     self._director.hear(ended_at, sound)
                 case EngineStatus() as status:
@@ -216,6 +219,12 @@ class DubbingPipeline:
                 self._pace.video_plays_at(playback_speed)
             if stopping.wait(PLAYBACK_SPEED_CHECK_SECONDS):
                 return
+
+    def _learn_from_line(self, start: float, end: float, speaker_count: int) -> None:
+        try:
+            self._director.line_finished(start, end, speaker_count)
+        except Exception:
+            logger.exception("Could not learn from a line")
 
     def _watch_subtitles(self, window: WindowCapture) -> None:
         watcher = SubtitleWatcher(self._reader, self._settings.subtitles)
@@ -242,7 +251,9 @@ class DubbingPipeline:
                 change = watcher.look(picture)
                 if change.finished is not None:
                     self._pace.learn(change.finished.text, change.finished.visible_seconds)
-                    self._director.line_finished(
+                    # In the background, as it would delay the line that appears now.
+                    self._learning.submit(
+                        self._learn_from_line,
                         change.finished.appeared_at,
                         change.finished.disappeared_at,
                         change.finished.speaker_count,
