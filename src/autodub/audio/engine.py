@@ -25,6 +25,7 @@ from autodub.audio.messages import (
     EngineReady,
     EngineStatus,
     Event,
+    HeardSound,
     HurrySpeech,
     PlaySpeech,
     Quit,
@@ -52,6 +53,7 @@ from autodub.settings import Settings
 DEVICE_CHECK_SECONDS = 0.25
 LONGEST_DEVICE_START_SECONDS = 5
 SILENCE_WHEN_PAUSED_MS = 250
+REPORTED_SOUND_MS = 50
 PAUSED_LEVEL = 3e-5
 SETTLE_AFTER_HIDING_SECONDS = 0.1
 STATUS_SECONDS = 1.0
@@ -76,6 +78,7 @@ class DubbingSession:
         self._voice_loudness = VoiceLoudness()
         self._recorded = np.zeros((0, CHANNELS), np.float32)
         self._silent_samples = 0
+        self._unreported: list[Samples] = []
         self._devices_ready = threading.Event()
         self._stopping = threading.Event()
         self._devices = threading.Thread(target=self._look_after_devices, daemon=True)
@@ -123,6 +126,13 @@ class DubbingSession:
         self._voice_loudness.hear(separated.voice)
         return VoicePitch(heard_at, estimate_pitch(separated.voice.mean(axis=1)))
 
+    def take_heard_sound(self) -> HeardSound | None:
+        """Return the sound recorded since the last call, once there is enough of it."""
+        if sum(map(len, self._unreported)) < milliseconds_to_samples(REPORTED_SOUND_MS):
+            return None
+        sound, self._unreported = np.concatenate(self._unreported), []
+        return HeardSound(time.time(), sound.mean(axis=1))
+
     def status(self) -> EngineStatus:
         """Return the current measurements."""
         waiting = len(self._recorded) + self._remover.lookahead_samples
@@ -153,6 +163,7 @@ class DubbingSession:
             parts.append(sound)
         if len(parts) > 1:
             self._recorded = np.concatenate(parts)
+            self._unreported += parts[1:]
             self._mixer.hold_speech(self._player_is_paused)
 
     def _look_after_devices(self) -> None:
@@ -205,6 +216,9 @@ class AudioEngine:
                 if self._session is None:
                     continue
                 pitch = self._session.process_next_step()
+                heard = self._session.take_heard_sound()
+                if heard is not None:
+                    self._events.put(heard)
                 if pitch is not None:
                     self._events.put(pitch)
                     continue

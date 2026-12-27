@@ -27,11 +27,32 @@ class VoiceChooser:
         with self._lock:
             self._pitches.append((heard_at, pitch_hz))
 
+    def typical_pitch(self, start: float, end: float) -> float | None:
+        """Return the typical pitch between two moments, or None if nobody spoke."""
+        pitches = self._pitches_between(start, end)
+        return statistics.median(pitches) if pitches else None
+
+    def is_female(self, pitch_hz: float) -> bool:
+        """Whether a pitch belongs to a woman."""
+        return pitch_hz >= self._choice.female_voice_from_hz
+
+    def sounds_female(self, start: float) -> bool:
+        """Whether a woman has been speaking since a moment. If unclear, as the last time."""
+        pitches = self._pitches_between(start, None)
+        if pitches:
+            self._last_was_female = self.is_female(statistics.median(pitches))
+        return self._last_was_female
+
     def choose(self, line_appeared_at: float) -> str:
         """Return the voice that fits the original of this line, or the last one if unclear."""
-        earliest = line_appeared_at - self._choice.listen_before_line_seconds
+        is_female = self.sounds_female(line_appeared_at)
+        return self._speech.female_voice if is_female else self._speech.male_voice
+
+    def _pitches_between(self, start: float, end: float | None) -> list[float]:
+        earliest = start - self._choice.listen_before_line_seconds
         with self._lock:
-            recent = [pitch for heard_at, pitch in self._pitches if heard_at >= earliest]
-        if recent:
-            self._last_was_female = statistics.median(recent) >= self._choice.female_pitch_above_hz
-        return self._speech.female_voice if self._last_was_female else self._speech.male_voice
+            return [
+                pitch
+                for heard_at, pitch in self._pitches
+                if heard_at >= earliest and (end is None or heard_at <= end)
+            ]

@@ -11,3 +11,5 @@ class SubtitleLine:
 
     text: str
     appeared_at: float
+    # Zero, or higher when one subtitle holds lines of several speakers.
+    speaker_position: int = 0

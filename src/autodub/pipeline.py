@@ -13,6 +13,7 @@ from autodub.audio.messages import (
     EngineFailed,
     EngineReady,
     EngineStatus,
+    HeardSound,
     HurrySpeech,
     PlaySpeech,
     SetBypass,
@@ -28,6 +29,8 @@ from autodub.speech.narrator import Narrator
 from autodub.speech.pace import SpeechPace
 from autodub.speech.speech_engine import KokoroSpeechEngine
 from autodub.speech.voice_chooser import VoiceChooser
+from autodub.speech.voice_director import VoiceDirector
+from autodub.speech.voiceprint import CampPlusVoiceprintMaker
 from autodub.subtitles.subtitle_watcher import SubtitleWatcher
 from autodub.subtitles.text_reader import RapidOcrTextReader
 from autodub.subtitles.window_capture import WindowCapture, is_black
@@ -80,9 +83,12 @@ class DubbingPipeline:
         self._reader.warm_up()
         self._chooser = VoiceChooser(self._settings.voice_choice, self._settings.speech)
         self._pace = SpeechPace(self._settings.speech)
+        recogniser = CampPlusVoiceprintMaker(store.path("speaker_model"))
+        recogniser.warm_up()
+        self._director = VoiceDirector(recogniser, self._chooser, self._pace, self._settings.speech)
         self._narrator = Narrator(
             speech_engine,
-            self._chooser,
+            self._director,
             self._pace,
             self._settings.speech,
             self._play,
@@ -122,6 +128,20 @@ class DubbingPipeline:
     def playback_speed(self) -> float | None:
         """How fast the video plays, if the player reports it."""
         return self._pace.playback_speed
+
+    @property
+    def last_voice(self) -> str:
+        """The English voice that spoke the last line."""
+        return self._narrator.last_voice
+
+    @property
+    def character_count(self) -> int:
+        """How many characters have been recognised."""
+        return self._director.character_count
+
+    def forget_characters(self) -> None:
+        """Give out the voices afresh, for example for another video."""
+        self._director.forget_characters()
 
     @property
     def speaking_speed(self) -> float:
@@ -177,6 +197,8 @@ class DubbingPipeline:
             match self._audio.next_event(EVENT_WAIT_SECONDS):
                 case VoicePitch(heard_at=heard_at, pitch_hz=float(pitch_hz)):
                     self._chooser.hear(heard_at, pitch_hz)
+                case HeardSound(ended_at=ended_at, sound=sound):
+                    self._director.hear(ended_at, sound)
                 case EngineStatus() as status:
                     self._listener.status_changed(status)
                 case EngineFailed(message=message):
@@ -218,6 +240,11 @@ class DubbingPipeline:
                 change = watcher.look(picture)
                 if change.finished is not None:
                     self._pace.learn(change.finished.text, change.finished.visible_seconds)
+                    self._director.line_finished(
+                        change.finished.appeared_at,
+                        change.finished.disappeared_at,
+                        change.finished.speaker_count,
+                    )
                 for line in change.new_lines:
                     self._listener.line_found(line.text)
                     self._narrator.say(line)

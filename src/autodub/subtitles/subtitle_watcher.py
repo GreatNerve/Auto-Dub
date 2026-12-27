@@ -28,10 +28,17 @@ PLAIN_LETTER_LEVEL = 200
 
 @dataclass(frozen=True)
 class FinishedSubtitle:
-    """A subtitle that has disappeared, and how long it was visible."""
+    """A subtitle that has disappeared, and when it was visible."""
 
     text: str
-    visible_seconds: float
+    appeared_at: float
+    disappeared_at: float
+    speaker_count: int
+
+    @property
+    def visible_seconds(self) -> float:
+        """How long the subtitle was visible."""
+        return self.disappeared_at - self.appeared_at
 
 
 @dataclass
@@ -53,7 +60,7 @@ class SubtitleWatcher:
         self._letters_read: NDArray[np.bool_] | None = None
         self._letters_before: NDArray[np.bool_] | None = None
         self._changing_since: float | None = None
-        self._visible: SubtitleLine | None = None
+        self._visible: list[SubtitleLine] = []
 
     def look(self, window_picture: Picture, now: float | None = None) -> SubtitleChange:
         """Look at the newest picture and return what changed, usually nothing."""
@@ -76,8 +83,10 @@ class SubtitleWatcher:
         if not texts:
             return SubtitleChange()
         finished = self._finish_visible(appeared_at)
-        self._visible = SubtitleLine(" ".join(texts), appeared_at)
-        return SubtitleChange([SubtitleLine(text, appeared_at) for text in texts], finished)
+        self._visible = [
+            SubtitleLine(text, appeared_at, position) for position, text in enumerate(texts)
+        ]
+        return SubtitleChange(list(self._visible), finished)
 
     def _find_letters(self, picture: Picture) -> NDArray[np.bool_]:
         if self._settings.letters_have_dark_outline:
@@ -112,10 +121,11 @@ class SubtitleWatcher:
         return waited_ms >= self._settings.longest_wait_for_steady_text_ms
 
     def _finish_visible(self, now: float) -> FinishedSubtitle | None:
-        visible, self._visible = self._visible, None
-        if visible is None:
+        visible, self._visible = self._visible, []
+        if not visible:
             return None
-        return FinishedSubtitle(visible.text, now - visible.appeared_at)
+        text = " ".join(line.text for line in visible)
+        return FinishedSubtitle(text, visible[0].appeared_at, now, len(visible))
 
 
 def _shrink(area: Picture) -> Picture:

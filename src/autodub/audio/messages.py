@@ -72,6 +72,14 @@ class VoicePitch:
 
 
 @dataclass(frozen=True)
+class HeardSound:
+    """Original mono sound as it was recorded, before any delay."""
+
+    ended_at: float
+    sound: Samples
+
+
+@dataclass(frozen=True)
 class EngineStatus:
     """Live measurements, sent about once per second."""
 
@@ -92,4 +100,4 @@ class EngineFailed:
     message: str
 
 
-Event = EngineReady | VoicePitch | EngineStatus | EngineFailed
+Event = EngineReady | VoicePitch | HeardSound | EngineStatus | EngineFailed

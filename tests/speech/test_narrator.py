@@ -5,11 +5,10 @@ import numpy as np
 import pytest
 
 from autodub.audio.sound import SAMPLE_RATE, Samples
-from autodub.audio.time_compression import compress_time
-from autodub.settings import SpeechSettings, VoiceChoiceSettings
+from autodub.audio.tempo import change_tempo
+from autodub.settings import SpeechSettings
 from autodub.speech.narrator import Narrator, catch_up_factor, hurry_factor
 from autodub.speech.pace import SpeechPace
-from autodub.speech.voice_chooser import VoiceChooser
 from autodub.subtitle_line import SubtitleLine
 
 
@@ -29,6 +28,16 @@ class FakeEngine:
         return np.zeros(int(self.seconds * SAMPLE_RATE), np.float32)
 
 
+class FakeVoices:
+    """Always lets the same voice speak."""
+
+    def likely_voices(self) -> list[str]:
+        return ["him", "her"]
+
+    def choose(self, _line: SubtitleLine) -> str:
+        return "her"
+
+
 def test_speaks_faster_only_when_behind() -> None:
     assert catch_up_factor(0, 1.25) == 1
     assert 1 < catch_up_factor(0.8, 1.25) < 1.25
@@ -44,10 +53,9 @@ def test_hurries_the_rest_of_a_line_only_when_much_is_left() -> None:
 def test_drops_the_oldest_waiting_lines() -> None:
     settings = SpeechSettings(male_voice="him", female_voice="her", longest_waiting_lines=2)
     engine, played = FakeEngine(seconds=1.4), threading.Event()
-    chooser = VoiceChooser(VoiceChoiceSettings(), settings)
     narrator = Narrator(
         engine,
-        chooser,
+        FakeVoices(),
         SpeechPace(settings),
         settings,
         lambda _speech: played.set(),
@@ -63,24 +71,23 @@ def test_drops_the_oldest_waiting_lines() -> None:
     assert narrator.dropped_lines == 1
 
 
-@pytest.mark.parametrize("factor", [1.1, 1.25, 1.5])
-def test_compression_shortens_speech_but_keeps_its_pitch(factor: float) -> None:
+@pytest.mark.parametrize("factor", [0.5, 0.75, 1.1, 1.25, 1.5])
+def test_tempo_changes_the_length_but_not_the_pitch(factor: float) -> None:
     moments = np.arange(SAMPLE_RATE) / SAMPLE_RATE
     tone = (0.3 * np.sin(2 * np.pi * 200 * moments)).astype(np.float32)
-    shorter = compress_time(tone, factor)
-    assert len(shorter) == pytest.approx(len(tone) / factor, rel=0.05)
-    spectrum = np.abs(np.fft.rfft(shorter * np.hanning(len(shorter))))
-    loudest_hz = np.argmax(spectrum) * SAMPLE_RATE / len(shorter)
+    changed = change_tempo(tone, factor)
+    assert len(changed) == pytest.approx(len(tone) / factor, rel=0.05)
+    spectrum = np.abs(np.fft.rfft(changed * np.hanning(len(changed))))
+    loudest_hz = np.argmax(spectrum) * SAMPLE_RATE / len(changed)
     assert loudest_hz == pytest.approx(200, abs=4)
 
 
 def test_skips_a_line_that_is_far_too_late() -> None:
     settings = SpeechSettings(male_voice="him", female_voice="her", latest_start_seconds=2)
     engine, played = FakeEngine(seconds=0.1), threading.Event()
-    chooser = VoiceChooser(VoiceChoiceSettings(), settings)
     narrator = Narrator(
         engine,
-        chooser,
+        FakeVoices(),
         SpeechPace(settings),
         settings,
         lambda _speech: played.set(),
@@ -98,10 +105,9 @@ def test_a_new_line_hurries_the_last_one_only_once() -> None:
     settings = SpeechSettings(male_voice="him", female_voice="her")
     engine, played = FakeEngine(seconds=3), threading.Event()
     hurried: list[float] = []
-    chooser = VoiceChooser(VoiceChoiceSettings(), settings)
     narrator = Narrator(
         engine,
-        chooser,
+        FakeVoices(),
         SpeechPace(settings),
         settings,
         lambda _speech: played.set(),

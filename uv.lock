@@ -53,6 +53,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "demucs" },
+    { name = "kaldi-native-fbank" },
     { name = "kokoro-onnx" },
     { name = "numpy" },
     { name = "onnxruntime" },
@@ -84,6 +85,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "demucs", specifier = ">=4.1" },
+    { name = "kaldi-native-fbank" },
     { name = "kokoro-onnx", specifier = ">=0.7" },
     { name = "numpy" },
     { name = "onnxruntime" },
@@ -392,6 +394,17 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/1d/c6/5c2aea2b11ead1680bb5b17c996def31f8ccade471cada37cdb93855e06f/julius-0.2.8.tar.gz", hash = "sha256:d691e651200930affea4f6c849c26e95fec846087281ae3d1a7757eac90253d5", size = 48081, upload-time = "2026-06-03T16:05:34.52Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/86/43/efdb0bcb07c47826fa55857cec0deb743f74cd83b6ba5ec9e413505a72e6/julius-0.2.8-py3-none-any.whl", hash = "sha256:6891235cbc355e629d839f87489bff8ca46e57a0e7cc35abb909c7a2aa538c25", size = 21819, upload-time = "2026-06-03T16:05:33.443Z" },
+]
+
+[[package]]
+name = "kaldi-native-fbank"
+version = "1.24.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/a4/fe/92e19dd18550519d9b72bd44f51c016e6404d221aba441cc028ede6f04ba/kaldi_native_fbank-1.24.0.tar.gz", hash = "sha256:b804c9044b66e14541a9395f88417d4b4a4a9e6830784e98441ca894f98c334b", size = 198965, upload-time = "2026-12-15T07:09:35.443Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/68/21/f923749d6c967c3360d9d46164b46f0fd89a6c3d25b89d9ff0b38270972d/kaldi_native_fbank-1.24.0-cp311-cp311-win32.whl", hash = "sha256:ffa6b3368c9354da2c1009ec9b0e1e83cd4c790572426c4fea1285b1b61ed7d4", size = 392124, upload-time = "2026-12-15T07:09:49.906Z" },
+    { url = "https://files.pythonhosted.org/packages/9d/bf/49f69459b307c0bab5cc62a16aba5c5301601b475d81772af9314fb9e0c7/kaldi_native_fbank-1.24.0-cp311-cp311-win_amd64.whl", hash = "sha256:4deab0af81e4a90f153366308ca0b14165e86fd1275ec4c42aad59f13eae1123", size = 418352, upload-time = "2026-12-15T07:05:52.829Z" },
+    { url = "https://files.pythonhosted.org/packages/2a/7b/698e7094741c9e675c134066f5c9125cd19e77302df99bb59c391d47867a/kaldi_native_fbank-1.24.0-cp311-cp311-win_arm64.whl", hash = "sha256:11c77cb74c34a24c91c35ffeacacc137c9eaa3abe5b4569090ea9ea83e491748", size = 389032, upload-time = "2026-12-15T07:08:49.78Z" },
 ]
 
 [[package]]

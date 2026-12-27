@@ -15,7 +15,11 @@ SPACES = re.compile(r"\s+")
 PLAYER_CLOCK = re.compile(r"^[\d:/\s.]*\d:\d\d[\d:/\s.]*$")
 # Reading sometimes sees a speck between two words as a comma or full stop.
 SPECK_BETWEEN_WORDS = re.compile(r"(?<=[a-z])[.,](?=[a-z])")
-STRAY_DIGIT = re.compile(r"^\d$|(?<=[.!?]) \d$")
+STRAY_DIGIT = re.compile(r"^\d+$|(?<=[.!?]) \d{1,2}$")
+# The edges of a decorated box around the text look like the same number on both sides.
+BOX_EDGES = re.compile(r"^(\d{1,2}) (.+) \1$")
+# Background drawings are sometimes misread as Chinese or Japanese characters.
+NOT_ENGLISH = re.compile(r"[\u2e80-\u9fff\uac00-\ud7ff\uf900-\uffef]+")
 ANY_LETTER_OR_DIGIT = re.compile(r"[^\W_]")
 
 
@@ -23,9 +27,9 @@ def clean_line(line: str) -> str:
     """Remove what is not spoken, such as sound notes, speaker names and the player's clock."""
     if MUSIC_LINE.search(line) or PLAYER_CLOCK.match(line):
         return ""
-    spoken = SPEAKER_LABEL.sub("", SOUND_NOTE.sub(" ", line))
+    spoken = NOT_ENGLISH.sub(" ", SPEAKER_LABEL.sub("", SOUND_NOTE.sub(" ", line)))
     spoken = SPACES.sub(" ", SPECK_BETWEEN_WORDS.sub(" ", spoken)).strip()
-    spoken = STRAY_DIGIT.sub("", spoken)
+    spoken = STRAY_DIGIT.sub("", BOX_EDGES.sub(r"\2", spoken))
     return spoken if ANY_LETTER_OR_DIGIT.search(spoken) else ""
 
 

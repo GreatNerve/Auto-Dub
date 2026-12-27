@@ -8,13 +8,13 @@ import time
 from collections import deque
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from typing import Protocol
 
 from autodub.audio.sound import SAMPLE_RATE, Samples
-from autodub.audio.time_compression import compress_time
+from autodub.audio.tempo import change_tempo
 from autodub.settings import SpeechSettings
 from autodub.speech.pace import SpeechPace
 from autodub.speech.speech_engine import FASTEST_NATURAL_SPEED, SpeechEngine
-from autodub.speech.voice_chooser import VoiceChooser
 from autodub.subtitle_line import SubtitleLine
 
 BACKLOG_FOR_FULL_CATCH_UP_SECONDS = 1.5
@@ -40,13 +40,23 @@ def hurry_factor(rest_seconds: float) -> float:
     return min(max(rest_seconds / PREPARING_SECONDS, 1.0), FASTEST_HURRY)
 
 
+class VoiceSource(Protocol):
+    """Anything that can decide who speaks a line."""
+
+    def likely_voices(self) -> list[str]:
+        """Return the voices worth preparing before it is known who speaks."""
+
+    def choose(self, line: SubtitleLine) -> str:
+        """Return the voice for a line that has just started."""
+
+
 class Narrator:
     """Turns lines into speech in the background and passes the sound on."""
 
     def __init__(
         self,
         engine: SpeechEngine,
-        chooser: VoiceChooser,
+        voices: VoiceSource,
         pace: SpeechPace,
         settings: SpeechSettings,
         play: Callable[[Samples], None],
@@ -54,7 +64,7 @@ class Narrator:
     ) -> None:
         """Start the background thread."""
         self._engine = engine
-        self._chooser = chooser
+        self._voices = voices
         self._pace = pace
         self._settings = settings
         self._play = play
@@ -67,6 +77,7 @@ class Narrator:
         self.dropped_lines = 0
         self.last_start_delay_ms = 0.0
         self.last_speed = 0.0
+        self.last_voice = ""
         self._voice_workers = ThreadPoolExecutor(2, "voice")
         self._thread = threading.Thread(target=self._work, name="narrator", daemon=True)
         self._thread.start()
@@ -125,24 +136,28 @@ class Narrator:
             return None
 
     def _speak(self, line: SubtitleLine) -> None:
-        # The original voice is heard too late to choose first, so both voices are prepared.
+        # Voices that are likely to be needed are prepared while listening to who speaks.
         speed = self._pace.speed(line.text)
-        voices = {self._settings.male_voice, self._settings.female_voice}
         prepared = {
             voice: self._voice_workers.submit(self._engine.speak, line.text, voice, speed)
-            for voice in voices
+            for voice in self._voices.likely_voices()
         }
-        finished = {voice: speech.result() for voice, speech in prepared.items()}
-        speech = finished[self._chooser.choose(line.appeared_at)]
+        voice = self._voices.choose(line)
+        speech = (
+            prepared[voice].result()
+            if voice in prepared
+            else self._engine.speak(line.text, voice, speed)
+        )
 
         beyond_natural = max(1.0, speed / FASTEST_NATURAL_SPEED)
         with self._changed:
             now = time.monotonic()
             rest_seconds = max(0.0, self._speech_ends_at - now)
             catch_up = catch_up_factor(rest_seconds, self._settings.fastest_catch_up)
-            speech = compress_time(speech, catch_up * beyond_natural)
+            speech = change_tempo(speech, catch_up * beyond_natural)
             self._speech_ends_at = now + rest_seconds + len(speech) / SAMPLE_RATE
             self._is_hurried = False
             self._play(speech)
         self.last_start_delay_ms = (time.time() - line.appeared_at + rest_seconds) * 1000
         self.last_speed = speed * catch_up
+        self.last_voice = voice

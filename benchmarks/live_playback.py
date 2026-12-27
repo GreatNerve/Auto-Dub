@@ -38,6 +38,8 @@ CHROME = Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe")
 RESULTS_FOLDER = Path(__file__).parent / "results"
 PAGE_TITLE = "AutoDub live test"
 TITLE_FIELDS = 3
+# The speakers of the scene have normal voices, not anime voices.
+NORMAL_FEMALE_VOICE_HZ = 165
 PAUSE_BETWEEN_LINES_SECONDS = 0.35
 SILENCE_BEFORE_SECONDS = 4.0
 FEMALE, MALE = "af_bella", "am_adam"
@@ -223,6 +225,7 @@ def main() -> None:
     options = parser.parse_args()
 
     settings = Settings(subtitles=SubtitleSettings(area=(0.02, 0.8, 0.98, 0.98)))
+    settings.voice_choice.female_voice_from_hz = NORMAL_FEMALE_VOICE_HZ
     observer = Observer()
     pipeline = DubbingPipeline(settings, observer)
     pipeline.load()
@@ -232,8 +235,8 @@ def main() -> None:
     speaking_ms: list[float] = []
     start_delays_ms: list[float] = []
     speeds: list[float] = []
-    narrator, chooser = pipeline._narrator, pipeline._chooser
-    original_speak, original_choose = narrator._speak, chooser.choose
+    narrator, voices = pipeline._narrator, pipeline._director
+    original_speak, original_choose = narrator._speak, voices.choose
     current_line = [""]
 
     def noted_speak(line: SubtitleLine) -> None:
@@ -243,12 +246,12 @@ def main() -> None:
         speeds.append(narrator.last_speed)
         speaking_ms.append((time.perf_counter() - started) * 1000)
 
-    def noted_choose(line_appeared_at: float) -> str:
-        voice = original_choose(line_appeared_at)
+    def noted_choose(line: SubtitleLine) -> str:
+        voice = original_choose(line)
         chosen.append((voice, current_line[0]))
         return voice
 
-    narrator._speak, chooser.choose = noted_speak, noted_choose
+    narrator._speak, voices.choose = noted_speak, noted_choose
 
     folder = Path(tempfile.mkdtemp(prefix="autodub-live-"))
     length = build_scene(pipeline, folder, options.music, options.speed)

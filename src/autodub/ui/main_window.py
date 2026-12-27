@@ -163,6 +163,18 @@ class MainWindow(QMainWindow):
             row.addWidget(test)
             form.addRow(setting_name.replace("_", " ").capitalize(), row)
 
+        characters = QCheckBox("A different voice for each character")
+        characters.setChecked(self._settings.speech.voice_for_each_character)
+        characters.toggled.connect(self._change_character_voices)
+        self._forget_button = QPushButton("Start over")
+        self._forget_button.setToolTip("Forget all characters, for example before another show")
+        self._forget_button.setEnabled(False)
+        self._forget_button.clicked.connect(self._pipeline.forget_characters)
+        character_row = QHBoxLayout()
+        character_row.addWidget(characters, stretch=1)
+        character_row.addWidget(self._forget_button)
+        form.addRow("Characters", character_row)
+
         automatic = QCheckBox("Follow the playback speed of the video")
         automatic.setChecked(self._settings.speech.automatic_speed)
         speed = QDoubleSpinBox(suffix="x")
@@ -188,11 +200,12 @@ class MainWindow(QMainWindow):
 
         pitch_limit = QDoubleSpinBox(suffix=" Hz", decimals=0)
         pitch_limit.setRange(LOWEST_PITCH_LIMIT_HZ, HIGHEST_PITCH_LIMIT_HZ)
-        pitch_limit.setValue(self._settings.voice_choice.female_pitch_above_hz)
+        pitch_limit.setValue(self._settings.voice_choice.female_voice_from_hz)
         pitch_limit.valueChanged.connect(
-            lambda value: setattr(self._settings.voice_choice, "female_pitch_above_hz", value)
+            lambda value: setattr(self._settings.voice_choice, "female_voice_from_hz", value)
         )
-        form.addRow("Female voice above", pitch_limit)
+        pitch_limit.setToolTip("About 240 Hz suits anime. For films, try 175 Hz.")
+        form.addRow("Female voice from", pitch_limit)
         return _group("English voices", form)
 
     def _build_loudness(self) -> QGroupBox:
@@ -248,6 +261,7 @@ class MainWindow(QMainWindow):
             )
         for button in self._test_buttons:
             button.setEnabled(True)
+        self._forget_button.setEnabled(True)
         self._start_button.setEnabled(True)
         self._message.setText("Ready. Choose the video window and mark the subtitles.")
 
@@ -349,7 +363,8 @@ class MainWindow(QMainWindow):
         self._measurements.setText(
             f"Playing on {status.output_device or 'no device'}\n"
             f"Video speed {self._playback_speed_text()}   "
-            f"Speaking speed {self._pipeline.speaking_speed:.1f}x\n"
+            f"Speaking speed {self._pipeline.speaking_speed:.1f}x   "
+            f"Voice {self._voice_text()}\n"
             f"Sound delay {status.total_delay_ms:.0f} ms   "
             f"Speech starts after {self._pipeline.speech_start_delay_ms:.0f} ms   "
             f"Voice removal {status.separation_ms:.0f} ms   "
@@ -361,6 +376,14 @@ class MainWindow(QMainWindow):
             self._message.setText("Dubbing.")
         if not status.player_has_sound:
             self._message.setText("The chosen application is not playing any sound yet.")
+
+    def _change_character_voices(self, on: bool) -> None:
+        self._settings.speech.voice_for_each_character = on
+
+    def _voice_text(self) -> str:
+        if not self._settings.speech.voice_for_each_character:
+            return self._pipeline.last_voice
+        return f"{self._pipeline.last_voice} ({self._pipeline.character_count} characters so far)"
 
     def _playback_speed_text(self) -> str:
         speed = self._pipeline.playback_speed

@@ -4,6 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.11,<3.12"
 dependencies = [
     "demucs>=4.1",
+    "kaldi-native-fbank",
     "kokoro-onnx>=0.7",
     "numpy",
     "onnxruntime",
@@ -76,6 +77,6 @@ testpaths = ["tests"]
 addopts = "--import-mode=importlib"
 
 [[tool.mypy.overrides]]
-module = ["comtypes.*", "demucs.*", "julius.*", "kokoro_onnx.*", "onnxruntime.*", "proctap.*", "psutil.*", "pycaw.*", "rapidocr.*", "scipy.*", "sounddevice.*", "windows_capture.*"]
+module = ["comtypes.*", "demucs.*", "julius.*", "kaldi_native_fbank.*", "kokoro_onnx.*", "onnxruntime.*", "proctap.*", "psutil.*", "pycaw.*", "rapidocr.*", "scipy.*", "sounddevice.*", "windows_capture.*"]
 ignore_missing_imports = true
 follow_untyped_imports = false

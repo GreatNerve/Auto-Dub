@@ -49,6 +49,7 @@ class SubtitleSettings:
 class SpeechSettings:
     """Which voices speak and how fast."""
 
+    voice_for_each_character: bool = True
     male_voice: str = "am_michael"
     female_voice: str = "af_heart"
     # Follow the playback speed of the video. The manual speed is used when this is off.
@@ -63,7 +64,9 @@ class SpeechSettings:
 class VoiceChoiceSettings:
     """How a male or female voice is picked from the original voice."""
 
-    female_pitch_above_hz: float = 175.0
+    # Measured in anime: boys speak around 210 Hz and girls around 340 Hz. In films with
+    # normal voices, about 175 Hz separates men and women.
+    female_voice_from_hz: float = 240.0
     # The original voice may start slightly before its subtitle.
     listen_before_line_seconds: float = 0.1
 

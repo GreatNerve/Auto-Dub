@@ -92,6 +92,9 @@ The 0.5 s delay I quoted is an estimate. Published Demucs speeds are for faster 
 - Steps 1 to 5 are built. At 2x: 10 of 10 subtitles exact, 9 of 10 voices right, 0 dropouts, sound delay 0.54 s, speech starts about 0.7 s after its subtitle (1.0 s at 1x).
 - Added: speaking speed follows the pace of the original, and speech can be shifted earlier or later.
 - First real episode (Brave, full screen): 16 lines in a row dubbed. Fixed afterwards: English speech was 20 dB louder than the music, so it now follows the loudness of the original voice; sound follows the Windows output device; speech waits while the video is paused; the player is hidden and restored on every device.
+- **Speaking speed** follows the playback speed that the player reports to Windows, and how long lines of that length stay visible in this video. At 2x on the episode, lines start about 0.8 s after their subtitle.
+- **A voice for each character** (can be switched off): the CAM++ model recognises who speaks from the first 0.65 s of a line and learns from the whole line. With seven known speakers in random order at 2x, about 89% of lines were in the right voice; very similar speakers may share one.
+- In anime, boys speak around 210 Hz and girls around 340 Hz, so 240 Hz separates them.
 - A browser stops drawing when another window covers it completely, so its subtitles cannot be read then.
 - Still open: other sites and players, a full 30-minute episode, step 6 (setup file).
 
@@ -102,7 +105,7 @@ The 0.5 s delay I quoted is an estimate. Published Demucs speeds are for faster 
 **5. Main window, saved settings, hotkeys.** *Check: usable from launch to dubbing without a terminal.*
 **6. Package** as one `AutoDub-Setup.exe` (PyInstaller, then Inno Setup) with the models included. *Check: installs and runs from that single file with networking off.* Docker is not possible: a container cannot see the Windows desktop or its audio.
 
-Not included: translation, other languages, per-character voices, automatic song detection, delayed video window, tuning for other computers.
+Not included: translation, other languages, automatic song detection, delayed video window, tuning for other computers.
 
 ## Code quality rules
 
