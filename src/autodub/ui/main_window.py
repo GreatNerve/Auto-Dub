@@ -35,7 +35,7 @@ from autodub.sources import (
     list_sound_applications,
     list_video_windows,
 )
-from autodub.speech.pronunciation import ACCENTS
+from autodub.speech.pronunciation import AMERICAN, BRITISH, INDIAN
 from autodub.speech.voices import display_name, voices_of
 from autodub.subtitles.window_capture import WindowCapture, crop_to_area
 from autodub.ui.global_hotkey import GlobalHotkey
@@ -49,6 +49,7 @@ PERCENT = 100
 LOUDEST_PERCENT = 200
 EARLIEST_SPEECH_MS, LATEST_SPEECH_MS, SPEECH_SHIFT_STEP_MS = -1000, 1000, 50
 SLOWEST_SPEECH, FASTEST_SPEECH, SPEECH_SPEED_STEP = 0.5, 3.0, 0.25
+LANGUAGES = {INDIAN: "English (India)", AMERICAN: "English (US)", BRITISH: "English (UK)"}
 VOICE_SAMPLE_TEXT = "Hello! This is how I will sound."
 VOICE_SAMPLE_SPEED = 1.2
 
@@ -154,12 +155,15 @@ class MainWindow(QMainWindow):
         self._voice_choices = {"female_voice": QComboBox(), "male_voice": QComboBox()}
         self._test_buttons = []
         self._accent_choice = QComboBox()
-        self._accent_choice.addItems(ACCENTS)
-        self._accent_choice.setCurrentText(self._settings.speech.accent)
+        for accent, language in LANGUAGES.items():
+            self._accent_choice.addItem(language, accent)
+        self._accent_choice.setCurrentIndex(
+            self._accent_choice.findData(self._settings.speech.accent)
+        )
         self._accent_choice.setEnabled(False)
-        self._accent_choice.currentTextChanged.connect(self._change_accent)
+        self._accent_choice.currentIndexChanged.connect(self._change_accent)
         form = QFormLayout()
-        form.addRow("Accent", self._accent_choice)
+        form.addRow("Language", self._accent_choice)
         for setting_name, choice in self._voice_choices.items():
             test = QPushButton("Test")
             test.setEnabled(False)
@@ -390,8 +394,8 @@ class MainWindow(QMainWindow):
             choice.setCurrentIndex(wanted)
             choice.blockSignals(False)
 
-    def _change_accent(self, accent: str) -> None:
-        self._settings.speech.accent = accent
+    def _change_accent(self) -> None:
+        self._settings.speech.accent = self._accent_choice.currentData()
         self._list_voices()
         self._pipeline.forget_characters()
 

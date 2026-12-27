@@ -13,7 +13,7 @@ from autodub.audio.sound import SAMPLE_RATE, Samples
 from autodub.audio.tempo import change_tempo
 from autodub.settings import SpeechSettings
 from autodub.speech.pace import SpeechPace
-from autodub.speech.speech_engine import FASTEST_NATURAL_SPEED, SpeechEngine
+from autodub.speech.speech_engine import SpeechEngine
 from autodub.subtitle_line import SubtitleLine
 
 BACKLOG_FOR_FULL_CATCH_UP_SECONDS = 1.5
@@ -136,7 +136,6 @@ class Narrator:
         voice = self._voices.choose(line)
         speech = self._engine.speak(line.text, voice, speed)
 
-        beyond_natural = max(1.0, speed / FASTEST_NATURAL_SPEED)
         with self._changed:
             now = time.monotonic()
             rest_seconds = max(0.0, self._speech_ends_at - now)
@@ -146,7 +145,7 @@ class Narrator:
             if any(later.appeared_at > line.appeared_at for later in self._waiting):
                 # The next subtitle is already there, so this line is late.
                 catch_up = self._settings.fastest_catch_up
-            speech = change_tempo(speech, catch_up * beyond_natural)
+            speech = change_tempo(speech, catch_up)
             self._speech_ends_at = now + max(rest_seconds, wait_seconds + len(speech) / SAMPLE_RATE)
             self._is_hurried = False
             self._play(speech, overlap)

@@ -47,6 +47,23 @@ def test_hurries_the_rest_of_a_line_only_when_much_is_left() -> None:
     assert hurry_factor(3) == 1.6
 
 
+def test_a_fast_line_is_not_sped_up_again_after_the_engine() -> None:
+    settings = SpeechSettings(automatic_speed=False, manual_speed=2.6)
+    played: list[Samples] = []
+    narrator = Narrator(
+        FakeEngine(seconds=1.0),
+        FakeVoices(),
+        SpeechPace(settings),
+        settings,
+        lambda speech, _overlap: played.append(speech),
+        lambda _factor: None,
+    )
+    narrator.say(SubtitleLine("quick", time.time()))
+    time.sleep(0.3)
+    narrator.close()
+    assert [len(speech) for speech in played] == [SAMPLE_RATE]
+
+
 def test_drops_the_oldest_waiting_lines() -> None:
     settings = SpeechSettings(male_voice="him", female_voice="her", longest_waiting_lines=2)
     engine, played = FakeEngine(seconds=1.4), threading.Event()

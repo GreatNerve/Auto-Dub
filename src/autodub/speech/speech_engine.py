@@ -10,11 +10,13 @@ from kokoro_onnx import Kokoro
 from scipy.signal import resample_poly
 
 from autodub.audio.sound import SAMPLE_RATE, Samples, milliseconds_to_samples
+from autodub.audio.tempo import change_tempo
 from autodub.processor_model import open_processor_model
 from autodub.speech.pronunciation import BRITISH, to_sounds
 from autodub.speech.voices import accent_of
 
 SPEAKING_THREADS = 5
+# The model cannot speak faster than this, so the finished speech is sped up instead.
 FASTEST_NATURAL_SPEED = 2.0
 SPEECH_LOUDNESS = 0.11
 LOUDEST_SAMPLE = 0.95
@@ -42,11 +44,10 @@ class KokoroSpeechEngine:
         """Return the text as mono sound, where speed 1.0 is normal."""
         language = "en-gb" if accent_of(voice) == BRITISH else "en-us"
         sounds = to_sounds(text, lambda part: self._model.tokenizer.phonemize(part, language))
-        speech, rate = self._model.create(
-            sounds, voice, min(speed, FASTEST_NATURAL_SPEED), is_phonemes=True
-        )
+        model_speed = min(speed, FASTEST_NATURAL_SPEED)
+        speech, rate = self._model.create(sounds, voice, model_speed, is_phonemes=True)
         resampled = resample_poly(speech, SAMPLE_RATE, rate).astype(np.float32)
-        return finish_speech(resampled)
+        return change_tempo(finish_speech(resampled), speed / model_speed)
 
 
 def finish_speech(speech: Samples) -> Samples:

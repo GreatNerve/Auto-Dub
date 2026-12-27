@@ -11,6 +11,7 @@ You found a great show, but it only has subtitles. Reading them means looking aw
 | | |
 |---|---|
 | 🎭 **A voice for each character** | Women and men always get fitting voices. Auto-Dub learns by itself who is speaking, so a character who comes back sounds the same again. |
+| 🌏 **Your kind of English** | Choose English (India), English (US) or English (UK). |
 | 🎵 **Keeps the music** | Only the voices are taken out, and the English voice is as loud as the one it replaces. |
 | ⏩ **Follows your speed** | Watch as fast or as slow as you like. The speech keeps pace with the video. |
 | ⏸️ **Pauses with you** | Pause the video, and the voice waits too. |
@@ -38,7 +39,7 @@ Small, specialised models work together, all on your own computer:
 | Speaking Indian English | [Piper](https://huggingface.co/rhasspy/piper-voices) with voices from [L2-ARCTIC](https://psi.engr.tamu.edu/l2-arctic-corpus/) | CC BY-NC 4.0, not for commercial use |
 | Speaking American and British English | [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) | Apache 2.0 |
 
-On a laptop with an RTX 3050, a line is typically spoken about a second after its subtitle appears. Music and effects run about half a second behind the picture.
+On a laptop with an RTX 3050, a line is typically spoken less than a second after its subtitle appears. Music and effects run about half a second behind the picture.
 
 ## Get started
 
@@ -79,7 +80,7 @@ Log files are in `%APPDATA%\AutoDub`.
 
 ## Good to know
 
-This is a young project, tested so far in Brave and Chrome. It reads English subtitles and speaks English. It gets to know the characters while you watch, so the first lines of a new show may switch voices, and characters who sound very alike may share one.
+This is a young project, tested so far in Brave and Chrome. It reads English subtitles and speaks Indian, American or British English. It gets to know the characters while you watch, so the first lines of a new show may switch voices, and characters who sound very alike may share one.
 
 ## Build your own setup file
 
