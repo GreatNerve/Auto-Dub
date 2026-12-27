@@ -2,6 +2,7 @@
   <defs>
     <linearGradient id="back" x1="0" y1="0" x2="0.9" y2="1"><stop offset="0" stop-color="#0A2647"/><stop offset="1" stop-color="#1273B8"/></linearGradient>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2FA4E0"/><stop offset="1" stop-color="#CDEFFC"/></linearGradient>
+    <linearGradient id="icon" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7452FF"/><stop offset="1" stop-color="#3B1FB5"/></linearGradient>
     <clipPath id="card"><rect width="1280" height="420" rx="28"/></clipPath>
     <clipPath id="screen"><rect x="664" y="56" width="372" height="222" rx="8"/></clipPath>
   </defs>
@@ -13,10 +14,10 @@
 
   <!-- Icon and name -->
   <g transform="translate(64 52) scale(0.36)">
-    <rect width="256" height="256" rx="56" fill="#D62839"/>
-    <path fill="#FFF4D6" d="M48 48H112Q144 48 144 80V160Q144 192 112 192H96L48 232V192Q16 192 16 160V80Q16 48 48 48Z"/>
-    <g fill="#0A2647"><rect x="32" y="80" width="96" height="32" rx="8"/><rect x="32" y="128" width="64" height="32" rx="8"/></g>
-    <g fill="none" stroke="#F9C74F" stroke-width="30" stroke-linecap="round"><path d="M171 100Q183 120 171 140"/><path d="M218 68Q236 120 218 172"/></g>
+    <rect width="256" height="256" rx="56" fill="url(#icon)"/>
+    <path fill="#FFFFFF" d="M48 48H112Q144 48 144 80V160Q144 192 112 192H96L48 232V192Q16 192 16 160V80Q16 48 48 48Z"/>
+    <g fill="#3B1FB5"><rect x="32" y="80" width="96" height="32" rx="8"/><rect x="32" y="128" width="64" height="32" rx="8"/></g>
+    <g fill="none" stroke="#FFD23F" stroke-width="30" stroke-linecap="round"><path d="M171 100Q183 120 171 140"/><path d="M218 68Q236 120 218 172"/></g>
   </g>
   <text x="180" y="119" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="66" font-weight="700" fill="#F9C74F">Auto-Dub</text>
   <text x="64" y="210" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="33" font-weight="600" fill="#fff">Subtitled anime, spoken in English.</text>
