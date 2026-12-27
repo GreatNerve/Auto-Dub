@@ -40,12 +40,23 @@ On a laptop with an RTX 3050, a line is typically spoken about 0.8 seconds after
 
 ## Get started
 
-You need Windows 11 and a reasonably fast graphics card.
+You need Windows 11, a reasonably fast graphics card, [Git](https://git-scm.com) and [uv](https://docs.astral.sh/uv/), which takes care of Python. There is no ready-made download, but building it takes only a few commands:
 
-1. Run `AutoDub-Setup.exe` and start Auto-Dub.
-2. Play your video with English subtitles on. Press **Refresh lists** and choose its window.
-3. Press **Select subtitle area** and drag a box around the subtitles.
-4. Press **Start dubbing** and enjoy the show.
+```
+git clone https://github.com/GreatNerve/auto-dub.git
+cd auto-dub
+uv sync
+uv run tools/download_models.py
+uv run autodub
+```
+
+The models are about 460 MB. One of them is converted on your PC the first time, which takes a few minutes and downloads some extra tools.
+
+Then, with Auto-Dub open:
+
+1. Play your video with English subtitles on. Press **Refresh lists** and choose its window.
+2. Press **Select subtitle area** and drag a box around the subtitles.
+3. Press **Start dubbing** and enjoy the show.
 
 > [!TIP]
 > Press `Ctrl+Alt+B` during opening and ending songs to hear the original, and again to go back.
@@ -69,16 +80,20 @@ Log files are in `%APPDATA%\AutoDub`.
 
 This is a young project, tested so far in Brave and Chrome. It reads English subtitles and speaks English. Characters who sound very alike may share a voice.
 
-## For developers
+## Build your own setup file
 
-Everything is Python, managed with [uv](https://docs.astral.sh/uv/). Download the files listed in [models.toml](models.toml) into `models/`; the voice remover is made from its download with [tools/export_voice_remover.py](tools/export_voice_remover.py).
+This makes a single `dist/AutoDub-Setup.exe` that installs Auto-Dub on any Windows 11 PC, without Python or the steps above:
 
 ```
-uv sync
-uv run autodub                             # start the app
+winget install JRSoftware.InnoSetup
+uv run python packaging/build.py
+```
+
+## For developers
+
+```
 uv run pytest                              # tests
 uv run ruff check src tests && uv run mypy # style and types
-uv run python packaging/build.py           # build dist/AutoDub-Setup.exe
 ```
 
 | Folder | Contents |

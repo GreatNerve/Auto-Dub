@@ -1,10 +1,22 @@
+# /// script
+# requires-python = "==3.11.*"
+# dependencies = [
+#     "demucs==4.1.0",
+#     "numpy==2.4.6",
+#     "onnx==1.24.0",
+#     "onnxruntime==1.23.2",
+#     "sympy",
+#     "torch==2.14.1",
+# ]
+# ///
 """Converts HT-Demucs to an ONNX file that runs on any graphics card.
 
 The conversion between sound and frequencies uses complex numbers, which DirectML does not
 support. It is left out here and done by the application instead. Only the vocal output is kept.
 
-Needs PyTorch, Demucs, onnx and onnxruntime, which the application itself does not use:
-``python tools/export_voice_remover.py htdemucs.safetensors output.onnx``
+The packages this needs are listed above, because the application itself does not use them. uv
+installs them into a separate place: ``uv run tools/export_voice_remover.py input output``.
+The versions are fixed so that everybody gets exactly the same file.
 """
 
 from __future__ import annotations
