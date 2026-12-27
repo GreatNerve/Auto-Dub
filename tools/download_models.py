@@ -8,14 +8,19 @@ from __future__ import annotations
 import hashlib
 import subprocess
 import sys
+import time
 import tomllib
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from http import HTTPStatus
 from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parents[1]
 MODELS_FOLDER = PROJECT / "models"
 CHUNK_BYTES = 1 << 20
+MOST_ATTEMPTS = 30
+STALLED_SECONDS = 15
+SLOWEST_BYTES_PER_SECOND = 200_000
 
 
 def is_correct(path: Path, sha256: str) -> bool:
@@ -30,10 +35,37 @@ def download(url: str, target: Path) -> None:
     """Download a file, giving it its real name only once it is complete."""
     print(f"Downloading {target.name}", flush=True)
     unfinished = target.with_name(target.name + ".part")
-    with urllib.request.urlopen(url) as response, unfinished.open("wb") as file:
-        while chunk := response.read(CHUNK_BYTES):
-            file.write(chunk)
-    unfinished.replace(target)
+    unfinished.unlink(missing_ok=True)
+    for _ in range(MOST_ATTEMPTS):
+        try:
+            continue_download(url, unfinished)
+        except OSError as problem:
+            print(f"Continuing {target.name} after a problem: {problem}", flush=True)
+        else:
+            unfinished.replace(target)
+            return
+    sys.exit(f"{target.name} could not be downloaded from {url}")
+
+
+def continue_download(url: str, unfinished: Path) -> None:
+    """Download what is still missing, giving up when nothing arrives or it is far too slow."""
+    done = unfinished.stat().st_size if unfinished.is_file() else 0
+    request = urllib.request.Request(url, headers={"Range": f"bytes={done}-"})
+    with urllib.request.urlopen(request, timeout=STALLED_SECONDS) as response:
+        missing = int(response.headers["Content-Length"])
+        can_continue = response.status == HTTPStatus.PARTIAL_CONTENT
+        with unfinished.open("ab" if can_continue else "wb") as file:
+            started, received = time.monotonic(), 0
+            while chunk := response.read1(CHUNK_BYTES):
+                file.write(chunk)
+                received += len(chunk)
+                seconds = time.monotonic() - started
+                if seconds > STALLED_SECONDS:
+                    if received < SLOWEST_BYTES_PER_SECOND * seconds:
+                        raise OSError("the connection became too slow")
+                    missing, received, started = missing - received, 0, time.monotonic()
+        if received < missing:
+            raise OSError("the connection was closed too early")
 
 
 def convert_voice_remover(source: Path, target: Path) -> None:

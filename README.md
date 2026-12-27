@@ -2,7 +2,7 @@
   <img src="docs/images/banner.svg" alt="Auto-Dub: subtitled anime, spoken in English, live on your own PC" width="100%">
 </p>
 
-You found a great show, but it only has subtitles. Reading them means looking away from the picture, and at 2x speed you mostly read.
+You found a great show, but it only has subtitles. Reading them means looking away from the picture, just when it gets good.
 
 **Auto-Dub reads the subtitles for you, out loud.** It watches the subtitle area of your screen, removes the original voices from the sound, and speaks each line in English instead. Music, effects and atmosphere stay. It happens live, while you watch in your normal browser.
 
@@ -12,7 +12,7 @@ You found a great show, but it only has subtitles. Reading them means looking aw
 |---|---|
 | 🎭 **A voice for each character** | Recognises who is speaking by the sound of their voice, and keeps the same English voice for them. |
 | 🎵 **Keeps the music** | Only the voices are taken out, and the English voice is as loud as the one it replaces. |
-| ⏩ **Follows your speed** | Watch at 1x, 1.5x or 2x. The speech speeds up with the video. |
+| ⏩ **Follows your speed** | Watch as fast or as slow as you like. The speech keeps pace with the video. |
 | ⏸️ **Pauses with you** | Pause the video, and the voice waits too. |
 | 🎧 **Follows your headphones** | Connect earbuds in the middle of a scene, and the sound moves along. |
 | 🔒 **Stays on your PC** | No internet, no account, no large language model. |
@@ -36,7 +36,7 @@ Four small, specialised models work together, all on your own computer:
 | Recognising who speaks | [CAM++](https://github.com/modelscope/3D-Speaker) | Apache 2.0 |
 | Speaking English | [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) | Apache 2.0 |
 
-On a laptop with an RTX 3050, a line is typically spoken about 0.8 seconds after its subtitle appears at 2x speed. Music and effects run about half a second behind the picture.
+On a laptop with an RTX 3050, a line is typically spoken about a second after its subtitle appears. Music and effects run about half a second behind the picture.
 
 ## Get started
 
