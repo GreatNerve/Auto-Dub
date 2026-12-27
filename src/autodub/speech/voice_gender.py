@@ -10,10 +10,10 @@ from pathlib import Path
 from typing import Protocol
 
 import numpy as np
-import onnxruntime
 from kaldi_native_fbank import FbankOptions
 
 from autodub.audio.sound import SAMPLE_RATE, Samples
+from autodub.processor_model import open_processor_model
 from autodub.speech.frequency_bands import measure_bands
 
 FREQUENCY_BANDS = 64
@@ -21,7 +21,7 @@ WINDOW_MS = 32
 HIGHEST_FREQUENCY = 8000
 QUIETEST_POWER = 1e-10
 LARGEST_DECIBEL_RANGE = 120
-RECOGNITION_THREADS = 2
+RECOGNITION_THREADS = 4
 # The places of these sounds in the answer of the model.
 MAN, WOMAN, CHILD = 1, 2, 3
 LEAST_PROBABILITY = 1e-6
@@ -42,11 +42,7 @@ class CedGenderListener:
 
     def __init__(self, model_path: Path) -> None:
         """Load the model."""
-        options = onnxruntime.SessionOptions()
-        options.intra_op_num_threads = RECOGNITION_THREADS
-        self._session = onnxruntime.InferenceSession(
-            str(model_path), options, providers=["CPUExecutionProvider"]
-        )
+        self._session = open_processor_model(str(model_path), RECOGNITION_THREADS)
 
     def warm_up(self) -> None:
         """Run once so that the first real line is not slow."""

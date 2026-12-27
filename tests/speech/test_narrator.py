@@ -31,9 +31,6 @@ class FakeEngine:
 class FakeVoices:
     """Always lets the same voice speak."""
 
-    def likely_voices(self) -> list[str]:
-        return ["him", "her"]
-
     def choose(self, _line: SubtitleLine) -> str:
         return "her"
 
@@ -46,7 +43,7 @@ def test_speaks_faster_only_when_behind() -> None:
 
 def test_hurries_the_rest_of_a_line_only_when_much_is_left() -> None:
     assert hurry_factor(0.2) == 1
-    assert 1 < hurry_factor(0.7) < 1.6
+    assert 1 < hurry_factor(0.5) < 1.6
     assert hurry_factor(3) == 1.6
 
 
@@ -58,7 +55,7 @@ def test_drops_the_oldest_waiting_lines() -> None:
         FakeVoices(),
         SpeechPace(settings),
         settings,
-        lambda _speech: played.set(),
+        lambda _speech, _overlap: played.set(),
         lambda _factor: None,
     )
     narrator.say(SubtitleLine("first", time.time()))
@@ -90,7 +87,7 @@ def test_skips_a_line_that_is_far_too_late() -> None:
         FakeVoices(),
         SpeechPace(settings),
         settings,
-        lambda _speech: played.set(),
+        lambda _speech, _overlap: played.set(),
         lambda _factor: None,
     )
     narrator.say(SubtitleLine("long ago", time.time() - 10))
@@ -110,7 +107,7 @@ def test_a_new_line_hurries_the_last_one_only_once() -> None:
         FakeVoices(),
         SpeechPace(settings),
         settings,
-        lambda _speech: played.set(),
+        lambda _speech, _overlap: played.set(),
         hurried.append,
     )
     narrator.say(SubtitleLine("long line", time.time()))
@@ -120,3 +117,25 @@ def test_a_new_line_hurries_the_last_one_only_once() -> None:
     narrator.say(SubtitleLine("and another", time.time()))
     narrator.close()
     assert hurried == [1.6]
+
+
+def test_only_different_people_speak_at_the_same_time() -> None:
+    settings = SpeechSettings()
+    speakers = iter(["her", "him", "him"])
+    voices = FakeVoices()
+    voices.choose = lambda _line: next(speakers)
+    overlaps: list[float] = []
+    narrator = Narrator(
+        FakeEngine(seconds=0.6),
+        voices,
+        SpeechPace(settings),
+        settings,
+        lambda _speech, overlap: overlaps.append(overlap),
+        lambda _factor: None,
+    )
+    for text in ("one", "two", "three"):
+        narrator.say(SubtitleLine(text, time.time()))
+        time.sleep(0.25)
+    time.sleep(1)
+    narrator.close()
+    assert overlaps == [0, pytest.approx(0.25, abs=0.05), 0]

@@ -10,6 +10,7 @@ from pathlib import Path
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
+from autodub.full_speed import run_at_full_speed
 from autodub.log_file import log_to_file
 from autodub.settings import Settings
 from autodub.ui.main_window import MainWindow
@@ -36,6 +37,7 @@ def main() -> None:
     application = QApplication(sys.argv)
     if _is_already_open():
         return
+    run_at_full_speed()
     application.setWindowIcon(QIcon(str(ICON_FILE)))
     window = MainWindow(Settings.load())
     window.show()

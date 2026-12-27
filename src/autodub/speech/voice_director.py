@@ -56,6 +56,11 @@ QUIETEST_SPEECH = 0.002
 LINES_FOR_GENDER = 6
 # Closer to zero than this, a character keeps the voice they have.
 LEAST_DOUBTFUL_FEMININITY = 0.5
+# Players show a subtitle this much later than its sound can be recorded. Without this, a short
+# line would be judged by the voice of the next speaker.
+SOUND_AHEAD_SECONDS = 0.35
+# Seconds of the video. When a line is handled late, the next speaker may be heard after this.
+LONGEST_START_SECONDS = 1.2
 
 
 class VoiceDirector:
@@ -97,19 +102,10 @@ class VoiceDirector:
         """How many characters are known."""
         return len(self._memory.characters)
 
-    def likely_voices(self) -> list[str]:
-        """Return the voices worth preparing before it is known who speaks.
-
-        With many characters a guess is mostly wrong, and recognising them takes less time than
-        preparing a line, so nothing is prepared then.
-        """
-        if self._settings.voice_for_each_character:
-            return []
-        return [self._settings.female_voice, self._settings.male_voice]
-
     def choose(self, line: SubtitleLine) -> str:
         """Return the voice for a line that has just started."""
-        start = self._listen_to_start(line)
+        knows_by_position = line.speaker_position > 0 and self.character_count > 1
+        start = None if knows_by_position else self._listen_to_start(line)
         with self._lock:
             character = self._recognise(line, start)
             if line.speaker_position == 0:
@@ -119,7 +115,7 @@ class VoiceDirector:
                 return self._common_voice(self._last_was_female)
             if not character.english_voice:
                 character.english_voice = self._unused_voice(self._last_was_female)
-            return character.english_voice
+            return self._fitting_voice(character, self._last_was_female)
 
     def line_finished(self, appeared_at: float, disappeared_at: float, speaker_count: int) -> None:
         """Learn from a whole line, which describes a voice better than its start did."""
@@ -127,7 +123,9 @@ class VoiceDirector:
             return
         # Looked up first, because the next line may start while this one is being described.
         guess = self._guess_for(appeared_at)
-        heard = self._sound.between(appeared_at, disappeared_at)
+        heard = self._sound.between(
+            appeared_at - SOUND_AHEAD_SECONDS, disappeared_at - SOUND_AHEAD_SECONDS
+        )
         if self._seconds_in_video(heard) < SHORTEST_LINE_SECONDS or _is_silent(heard):
             return
         sound = self._describe(heard)
@@ -148,8 +146,10 @@ class VoiceDirector:
     def _listen_to_start(self, line: SubtitleLine) -> VoiceSound | None:
         """Describe the first moments of a line, waiting briefly if too little was heard."""
         deadline = time.monotonic() + LONGEST_WAIT_SECONDS
+        started_at = line.appeared_at - SOUND_AHEAD_SECONDS
+        latest_end = started_at + LONGEST_START_SECONDS / self._playback_speed
         while True:
-            heard = self._sound.between(line.appeared_at, time.time())
+            heard = self._sound.between(started_at, min(time.time(), latest_end))
             if self._seconds_in_video(heard) >= WANTED_START_SECONDS:
                 break
             if time.monotonic() > deadline:
@@ -191,6 +191,15 @@ class VoiceDirector:
             return
         if (character.english_voice[1] == "f") != (typical > 0):
             character.english_voice = self._unused_voice(typical > 0)
+
+    def _fitting_voice(self, character: Character, is_female: bool) -> str:
+        """Return the voice of a character, unless it does not suit who speaks this line.
+
+        Then the wrong character was recognised, and the last speaker it suits is more likely.
+        """
+        voices = [character.english_voice, *(who.english_voice for who in self._memory.characters)]
+        fitting = (voice for voice in voices if voice and (voice[1] == "f") == is_female)
+        return next(fitting, "") or self._unused_voice(is_female)
 
     def _common_voice(self, is_female: bool) -> str:
         return self._settings.female_voice if is_female else self._settings.male_voice

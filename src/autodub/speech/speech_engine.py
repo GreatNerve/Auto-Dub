@@ -6,16 +6,19 @@ from pathlib import Path
 from typing import Protocol
 
 import numpy as np
-import onnxruntime
 from kokoro_onnx import Kokoro
 from scipy.signal import resample_poly
 
-from autodub.audio.sound import SAMPLE_RATE, Samples
+from autodub.audio.sound import SAMPLE_RATE, Samples, milliseconds_to_samples
+from autodub.processor_model import open_processor_model
 
 SPEAKING_THREADS = 5
 FASTEST_NATURAL_SPEED = 2.0
 SPEECH_LOUDNESS = 0.11
 LOUDEST_SAMPLE = 0.95
+# Quieter than this share of the usual loudness, speech has not begun yet or is over.
+SILENT_SHARE = 0.06
+KEPT_SILENCE_MS = 10
 
 
 class SpeechEngine(Protocol):
@@ -33,13 +36,7 @@ class KokoroSpeechEngine:
 
     def __init__(self, model_path: Path, voices_path: Path) -> None:
         """Load the model."""
-        options = onnxruntime.SessionOptions()
-        options.intra_op_num_threads = SPEAKING_THREADS
-        # Spinning threads would take processor time away from the audio process.
-        options.add_session_config_entry("session.intra_op.allow_spinning", "0")
-        session = onnxruntime.InferenceSession(
-            str(model_path), options, providers=["CPUExecutionProvider"]
-        )
+        session = open_processor_model(str(model_path), SPEAKING_THREADS)
         self._model = Kokoro.from_session(session, str(voices_path))
 
     def warm_up(self) -> None:
@@ -57,7 +54,16 @@ class KokoroSpeechEngine:
             text, voice=voice, speed=min(speed, FASTEST_NATURAL_SPEED), lang=language
         )
         resampled = resample_poly(speech, SAMPLE_RATE, rate).astype(np.float32)
-        return _even_loudness(resampled)
+        return _without_silent_ends(_even_loudness(resampled))
+
+
+def _without_silent_ends(speech: Samples) -> Samples:
+    """Cut the silence before and after a line, as it would delay this line and the next."""
+    loud = np.flatnonzero(np.abs(speech) > SPEECH_LOUDNESS * SILENT_SHARE)
+    if not len(loud):
+        return speech
+    kept = milliseconds_to_samples(KEPT_SILENCE_MS)
+    return speech[max(0, loud[0] - kept) : loud[-1] + kept]
 
 
 def _even_loudness(speech: Samples) -> Samples:

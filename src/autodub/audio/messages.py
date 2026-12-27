@@ -22,9 +22,10 @@ class StopDubbing:
 
 @dataclass(frozen=True)
 class PlaySpeech:
-    """Play mono English speech after any speech still waiting."""
+    """Play mono English speech after any speech still waiting, or overlapping its end."""
 
     speech: Samples
+    overlap_seconds: float = 0.0
 
 
 @dataclass(frozen=True)

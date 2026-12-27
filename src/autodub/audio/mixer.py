@@ -9,6 +9,7 @@ import numpy as np
 
 from autodub.audio.sound import (
     CHANNELS,
+    SAMPLE_RATE,
     Samples,
     SeparatedSound,
     milliseconds_to_samples,
@@ -97,15 +98,20 @@ class Mixer:
             if self._original.available > most:
                 self._original.skip(self._original.available - self._step_samples - safety)
 
-    def add_speech(self, speech: Samples) -> None:
-        """Queue English speech, played after any speech still waiting."""
+    def add_speech(self, speech: Samples, overlap_seconds: float = 0.0) -> None:
+        """Queue English speech, starting shortly before the speech still waiting ends."""
         with self._lock:
             if self._bypass:
                 return
             if not self._speech.available:
                 later = milliseconds_to_samples(max(0, self._settings.speech_shift_ms))
                 self._speech.push(np.zeros((later, 1), np.float32))
-            self._speech.push(speech.reshape(-1, 1))
+            waiting = self._speech.pull(self._speech.available)
+            start = max(0, len(waiting) - int(overlap_seconds * SAMPLE_RATE))
+            mixed = np.zeros((max(len(waiting), start + len(speech)), 1), np.float32)
+            mixed[: len(waiting)] = waiting
+            mixed[start : start + len(speech)] += speech.reshape(-1, 1)
+            self._speech.push(mixed)
 
     def hurry_speech(self, factor: float) -> None:
         """Speed up the speech still waiting, to make room for the next line."""

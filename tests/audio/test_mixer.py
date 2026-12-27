@@ -113,3 +113,14 @@ def test_waiting_speech_can_be_hurried_to_make_room() -> None:
     played = mixer.render(2 * second)[:, 0]
     assert np.count_nonzero(played > 0.35) == pytest.approx(second, rel=0.03)
     assert np.count_nonzero(played > 0.05) == pytest.approx(second + second / 1.5, rel=0.05)
+
+
+def test_a_line_may_begin_before_the_last_one_ends() -> None:
+    mixer = Mixer(MixerSettings(), STEP)
+    mixer.add_speech(np.full(4800, 0.3, np.float32))
+    mixer.add_speech(np.full(4800, 0.2, np.float32), overlap_seconds=0.05)
+    output = mixer.render(9600)
+    assert output[:2400] == pytest.approx(0.3)
+    assert output[2400:4800] == pytest.approx(0.5)
+    assert output[4800:7200] == pytest.approx(0.2)
+    assert output[7200:] == pytest.approx(0)

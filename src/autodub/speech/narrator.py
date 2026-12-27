@@ -7,7 +7,6 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from typing import Protocol
 
 from autodub.audio.sound import SAMPLE_RATE, Samples
@@ -22,8 +21,10 @@ IGNORED_BACKLOG_SECONDS = 0.2
 # Lines wait here rather than in the mixer, so that outdated ones can still be dropped.
 MOST_PREPARED_SECONDS = 1.0
 # Preparing a line takes about this long, so the rest of the last line should end by then.
-PREPARING_SECONDS = 0.5
+PREPARING_SECONDS = 0.4
 FASTEST_HURRY = 1.6
+# Two different people may speak at the same time for this long, as in a real conversation.
+LONGEST_OVERLAP_SECONDS = 0.25
 
 logger = logging.getLogger(__name__)
 
@@ -43,9 +44,6 @@ def hurry_factor(rest_seconds: float) -> float:
 class VoiceSource(Protocol):
     """Anything that can decide who speaks a line."""
 
-    def likely_voices(self) -> list[str]:
-        """Return the voices worth preparing before it is known who speaks."""
-
     def choose(self, line: SubtitleLine) -> str:
         """Return the voice for a line that has just started."""
 
@@ -59,7 +57,7 @@ class Narrator:
         voices: VoiceSource,
         pace: SpeechPace,
         settings: SpeechSettings,
-        play: Callable[[Samples], None],
+        play: Callable[[Samples, float], None],
         hurry: Callable[[float], None],
     ) -> None:
         """Start the background thread."""
@@ -78,7 +76,6 @@ class Narrator:
         self.last_start_delay_ms = 0.0
         self.last_speed = 0.0
         self.last_voice = ""
-        self._voice_workers = ThreadPoolExecutor(2, "voice")
         self._thread = threading.Thread(target=self._work, name="narrator", daemon=True)
         self._thread.start()
 
@@ -114,7 +111,6 @@ class Narrator:
             self._closing = True
             self._changed.notify()
         self._thread.join()
-        self._voice_workers.shutdown()
 
     def _work(self) -> None:
         while (line := self._next_line()) is not None:
@@ -136,28 +132,24 @@ class Narrator:
             return None
 
     def _speak(self, line: SubtitleLine) -> None:
-        # Voices that are likely to be needed are prepared while listening to who speaks.
         speed = self._pace.speed(line.text)
-        prepared = {
-            voice: self._voice_workers.submit(self._engine.speak, line.text, voice, speed)
-            for voice in self._voices.likely_voices()
-        }
         voice = self._voices.choose(line)
-        speech = (
-            prepared[voice].result()
-            if voice in prepared
-            else self._engine.speak(line.text, voice, speed)
-        )
+        speech = self._engine.speak(line.text, voice, speed)
 
         beyond_natural = max(1.0, speed / FASTEST_NATURAL_SPEED)
         with self._changed:
             now = time.monotonic()
             rest_seconds = max(0.0, self._speech_ends_at - now)
-            catch_up = catch_up_factor(rest_seconds, self._settings.fastest_catch_up)
+            overlap = min(rest_seconds, LONGEST_OVERLAP_SECONDS) if voice != self.last_voice else 0
+            wait_seconds = rest_seconds - overlap
+            catch_up = catch_up_factor(wait_seconds, self._settings.fastest_catch_up)
+            if any(later.appeared_at > line.appeared_at for later in self._waiting):
+                # The next subtitle is already there, so this line is late.
+                catch_up = self._settings.fastest_catch_up
             speech = change_tempo(speech, catch_up * beyond_natural)
-            self._speech_ends_at = now + rest_seconds + len(speech) / SAMPLE_RATE
+            self._speech_ends_at = now + max(rest_seconds, wait_seconds + len(speech) / SAMPLE_RATE)
             self._is_hurried = False
-            self._play(speech)
-        self.last_start_delay_ms = (time.time() - line.appeared_at + rest_seconds) * 1000
+            self._play(speech, overlap)
+        self.last_start_delay_ms = (time.time() - line.appeared_at + wait_seconds) * 1000
         self.last_speed = speed * catch_up
         self.last_voice = voice

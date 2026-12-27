@@ -6,15 +6,15 @@ from pathlib import Path
 from typing import Protocol, TypeAlias
 
 import numpy as np
-import onnxruntime
 from kaldi_native_fbank import FbankOptions
 from numpy.typing import NDArray
 
 from autodub.audio.sound import SAMPLE_RATE, Samples
+from autodub.processor_model import open_processor_model
 from autodub.speech.frequency_bands import measure_bands
 
 FREQUENCY_BANDS = 80
-RECOGNITION_THREADS = 2
+RECOGNITION_THREADS = 4
 
 # A direction in space. Two recordings of one person point in nearly the same direction.
 Voiceprint: TypeAlias = NDArray[np.float32]
@@ -39,11 +39,8 @@ class SpeakerModelVoiceprintMaker:
 
     def __init__(self, *model_paths: Path) -> None:
         """Load the models."""
-        options = onnxruntime.SessionOptions()
-        options.intra_op_num_threads = RECOGNITION_THREADS
         self._sessions = [
-            onnxruntime.InferenceSession(str(path), options, providers=["CPUExecutionProvider"])
-            for path in model_paths
+            open_processor_model(str(path), RECOGNITION_THREADS) for path in model_paths
         ]
 
     def warm_up(self) -> None:

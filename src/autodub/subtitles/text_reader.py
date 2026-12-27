@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Any, Protocol
 
+import cv2
 import numpy as np
 from rapidocr import RapidOCR
 from rapidocr.utils.output import RapidOCROutput
 
+from autodub.processor_model import open_processor_model
 from autodub.subtitles.window_capture import Picture
 
 READING_THREADS = 4
@@ -40,7 +42,15 @@ class RapidOcrTextReader:
 
     def warm_up(self) -> None:
         """Run once so that the first real subtitle is not slow."""
-        self.read_lines(np.full((120, 900, 3), 255, np.uint8))
+        picture = np.full((120, 900, 3), 255, np.uint8)
+        cv2.putText(picture, "Getting ready", (200, 80), cv2.FONT_HERSHEY_SIMPLEX, 2, (0, 0, 0), 4)
+        # The library opens each model when it is first needed, without a way to set this up.
+        self.read_lines(picture)
+        parts: tuple[Any, ...] = (self._engine.text_det, self._engine.text_rec)
+        for part in parts:
+            model = part.session
+            model.session = open_processor_model(model.session._model_path, READING_THREADS)
+        self.read_lines(picture)
 
     def read_lines(self, picture: Picture) -> list[str]:
         """Return the lines of text from top to bottom."""

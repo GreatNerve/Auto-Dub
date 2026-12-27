@@ -33,15 +33,19 @@ class FakeListener:
 
 
 class Clock:
-    """Time that only passes when a line is played."""
+    """Time that only passes when a line is played or somebody waits."""
 
     now = 1000.0
+
+    @classmethod
+    def wait(cls, seconds: float) -> None:
+        cls.now += seconds
 
 
 @pytest.fixture(autouse=True)
 def clock(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_time = SimpleNamespace(
-        time=lambda: Clock.now, monotonic=lambda: Clock.now, sleep=lambda _seconds: None
+        time=lambda: Clock.now, monotonic=lambda: Clock.now, sleep=Clock.wait
     )
     monkeypatch.setattr(voice_director, "time", fake_time)
 
@@ -60,8 +64,9 @@ class Scene:
         now = Clock.now
         self.director.hear(now, np.full(SAMPLE_RATE, person / 10, np.float32))
         self.listener.heard = femininity
-        voice = self.director.choose(SubtitleLine("Hello", now - 1, position))
-        self.director.line_finished(now - 1, now, 1)
+        appeared_at = now - 1 + voice_director.SOUND_AHEAD_SECONDS
+        voice = self.director.choose(SubtitleLine("Hello", appeared_at, position))
+        self.director.line_finished(appeared_at, appeared_at + 1, 1)
         return voice
 
 
@@ -75,12 +80,6 @@ def test_every_character_keeps_an_own_voice() -> None:
         first[0],
         first[1],
     ]
-
-
-def test_prepares_voices_only_while_there_are_two_to_choose_from() -> None:
-    assert Scene().director.likely_voices() == []
-    simple = Scene(voice_for_each_character=False)
-    assert simple.director.likely_voices() == ["af_heart", "am_michael"]
 
 
 @pytest.mark.parametrize("own_voices", [True, False])
@@ -117,6 +116,30 @@ def test_switched_off_only_men_and_women_differ() -> None:
     scene = Scene(voice_for_each_character=False)
     voices = [scene.line(1, WOMAN), scene.line(2, WOMAN), scene.line(3, MAN)]
     assert voices == ["af_heart", "af_heart", "am_michael"]
+
+
+@pytest.mark.parametrize("handled_late_by", [0.0, 1.0])
+def test_a_short_line_is_not_judged_by_the_next_speaker(
+    monkeypatch: pytest.MonkeyPatch, handled_late_by: float
+) -> None:
+    scene = Scene(voice_for_each_character=False)
+    monkeypatch.setattr(
+        scene.listener, "femininity", lambda voice: MAN if np.median(voice) < 0.15 else WOMAN
+    )
+    Clock.now += 10
+    man_ends = Clock.now
+    scene.director.hear(man_ends, np.full(int(0.7 * SAMPLE_RATE), 0.1, np.float32))
+    scene.director.hear(man_ends + 1, np.full(SAMPLE_RATE, 0.2, np.float32))
+    Clock.now += handled_late_by
+    # The subtitle is seen 0.35 seconds later than the sound of its line was recorded.
+    subtitle = SubtitleLine("Yes.", man_ends - 0.7 + 0.35)
+    assert scene.director.choose(subtitle) == "am_michael"
+
+
+def test_a_line_of_the_other_sex_never_gets_the_voice_of_who_was_recognised() -> None:
+    scene = Scene()
+    assert scene.line(1, 0.6) == "af_heart"
+    assert scene.line(1, -0.9) == "am_michael"
 
 
 def test_can_start_over() -> None:

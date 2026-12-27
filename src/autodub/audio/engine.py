@@ -8,6 +8,7 @@ import queue
 import threading
 import time
 from _ctypes import COMError
+from concurrent.futures import Future, ThreadPoolExecutor
 from multiprocessing.queues import Queue
 from pathlib import Path
 
@@ -38,6 +39,7 @@ from autodub.audio.player_volume import PlayerVolume, VolumeRecord, restore_volu
 from autodub.audio.sound import (
     CHANNELS,
     Samples,
+    SeparatedSound,
     milliseconds_to_samples,
     samples_to_milliseconds,
 )
@@ -49,7 +51,7 @@ from autodub.settings import Settings
 DEVICE_CHECK_SECONDS = 0.25
 LONGEST_DEVICE_START_SECONDS = 5
 SILENCE_WHEN_PAUSED_MS = 250
-REPORTED_SOUND_MS = 50
+REPORTED_SOUND_MS = 20
 PAUSED_LEVEL = 3e-5
 SETTLE_AFTER_HIDING_SECONDS = 0.1
 STATUS_SECONDS = 1.0
@@ -79,6 +81,9 @@ class DubbingSession:
         self._stopping = threading.Event()
         self._devices = threading.Thread(target=self._look_after_devices, daemon=True)
         self._player_has_sound = False
+        # In the background, so that speech and heard sound never wait for a step to finish.
+        self._separator = ThreadPoolExecutor(1, "separator")
+        self._separating: Future[SeparatedSound] | None = None
         self._separation_ms = 0.0
         self._late_steps = 0
 
@@ -93,16 +98,23 @@ class DubbingSession:
     def stop(self) -> None:
         """Stop playing and give the player its volume back."""
         self._stopping.set()
+        self._separator.shutdown()
         self._devices.join()
         self._capture.stop()
 
-    def play_speech(self, speech: Samples) -> None:
+    def play_speech(self, speech: Samples, overlap_seconds: float) -> None:
         """Play English speech as loud as the voice it replaces."""
-        self._mixer.add_speech(self._voice_loudness.match(speech))
+        self._mixer.add_speech(self._voice_loudness.match(speech), overlap_seconds)
 
     def process_next_step(self) -> bool:
-        """Separate one step of sound. Returns False if not enough was recorded yet."""
+        """Pass on a finished step and begin the next. Returns False if there was nothing to do."""
         self._collect_recorded_sound()
+        if self._separating is not None:
+            if not self._separating.done():
+                return False
+            separated, self._separating = self._separating.result(), None
+            self._mixer.add_original(separated)
+            self._voice_loudness.hear(separated.voice)
         step_samples = self._remover.step_samples
         if len(self._recorded) < step_samples:
             return False
@@ -111,13 +123,19 @@ class DubbingSession:
             self._late_steps += 1
             self._mixer.add_original(self._remover.pass_through(step))
             return True
+        self._separating = self._separator.submit(self._separate, step)
+        return True
 
+    @property
+    def is_separating(self) -> bool:
+        """Whether a step is being worked on."""
+        return self._separating is not None
+
+    def _separate(self, step: Samples) -> SeparatedSound:
         started = time.perf_counter()
         separated = self._remover.separate(step)
         self._separation_ms = (time.perf_counter() - started) * 1000
-        self._mixer.add_original(separated)
-        self._voice_loudness.hear(separated.voice)
-        return True
+        return separated
 
     def take_heard_sound(self) -> HeardSound | None:
         """Return the sound recorded since the last call, once there is enough of it."""
@@ -215,8 +233,8 @@ class AudioEngine:
                 if was_busy:
                     continue
                 time.sleep(IDLE_WAIT_SECONDS)
-                # Only measured when idle, as sound recorded during a step is not counted yet.
-                if time.monotonic() >= next_status_at:
+                # Only measured between steps, as the sound of the current one is not counted.
+                if time.monotonic() >= next_status_at and not self._session.is_separating:
                     next_status_at = time.monotonic() + STATUS_SECONDS
                     self._events.put(self._session.status())
         finally:
@@ -242,7 +260,7 @@ class AudioEngine:
                     self._end_session()
                 case PlaySpeech():
                     if self._session is not None:
-                        self._session.play_speech(command.speech)
+                        self._session.play_speech(command.speech, command.overlap_seconds)
                 case HurrySpeech():
                     self._mixer.hurry_speech(command.factor)
                 case ChangeMixer():
