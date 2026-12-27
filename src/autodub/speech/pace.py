@@ -9,8 +9,9 @@ import numpy as np
 
 from autodub.settings import SpeechSettings
 
-# How many characters per second the speech engine says at speed 1.0.
-NATURAL_CHARACTERS_PER_SECOND = 15.5
+# How long the speech engine takes at speed 1.0, measured with its lines in a real episode.
+NATURAL_EXTRA_SECONDS = 0.19
+NATURAL_SECONDS_PER_CHARACTER = 1 / 20
 # Speech should end slightly before its subtitle does.
 USED_SHARE_OF_VISIBLE_TIME = 0.92
 REMEMBERED_LINES = 12
@@ -18,7 +19,8 @@ REMEMBERED_LINES = 12
 TYPICAL_EXTRA_SECONDS = 1.0
 TYPICAL_SECONDS_PER_CHARACTER = 1 / 24
 TYPICAL_LINE_LENGTHS = (10, 40, 80)
-SLOWEST_TALKING_PACE = 0.9
+# Close to the pace that most lines need, so that short and long ones sound like one steady voice.
+SLOWEST_TALKING_PACE = 1.05
 FASTEST_TALKING_PACE = 1.6
 FASTEST_SPEED = 3.0
 
@@ -59,8 +61,7 @@ class SpeechPace:
         with self._lock:
             available_seconds = self._predict_visible_seconds(len(text))
             playback_speed = self._playback_speed
-        natural_seconds = len(text) / NATURAL_CHARACTERS_PER_SECOND
-        pace = natural_seconds / (available_seconds * USED_SHARE_OF_VISIBLE_TIME)
+        pace = _natural_seconds(len(text)) / (available_seconds * USED_SHARE_OF_VISIBLE_TIME)
         if playback_speed is None:
             # What was learned from the subtitles then already includes the playback speed.
             return min(max(pace, SLOWEST_TALKING_PACE), FASTEST_SPEED)
@@ -81,5 +82,10 @@ class SpeechPace:
         ]
         lengths, seconds = np.array([*typical, *self._seen], np.float64).T
         slope, start = np.polyfit(lengths, seconds, 1)
-        shortest = length / NATURAL_CHARACTERS_PER_SECOND / FASTEST_SPEED
+        shortest = _natural_seconds(length) / FASTEST_SPEED
         return max(float(start + max(slope, 0.0) * length), shortest)
+
+
+def _natural_seconds(length: int) -> float:
+    """Return how long the speech engine takes for this many characters at speed 1.0."""
+    return NATURAL_EXTRA_SECONDS + length * NATURAL_SECONDS_PER_CHARACTER

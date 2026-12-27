@@ -43,8 +43,8 @@ def test_speaks_faster_only_when_behind() -> None:
 
 def test_hurries_the_rest_of_a_line_only_when_much_is_left() -> None:
     assert hurry_factor(0.2) == 1
-    assert 1 < hurry_factor(0.5) < 1.6
-    assert hurry_factor(3) == 1.6
+    assert 1 < hurry_factor(0.45) < 1.35
+    assert hurry_factor(3) == 1.35
 
 
 def test_a_fast_line_is_not_sped_up_again_after_the_engine() -> None:
@@ -133,7 +133,7 @@ def test_a_new_line_hurries_the_last_one_only_once() -> None:
     narrator.say(SubtitleLine("next", time.time()))
     narrator.say(SubtitleLine("and another", time.time()))
     narrator.close()
-    assert hurried == [1.6]
+    assert hurried == [1.35]
 
 
 def test_only_different_people_speak_at_the_same_time() -> None:

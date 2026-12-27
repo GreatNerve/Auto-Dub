@@ -22,7 +22,8 @@ IGNORED_BACKLOG_SECONDS = 0.2
 MOST_PREPARED_SECONDS = 1.0
 # Preparing a line takes about this long, so the rest of the last line should end by then.
 PREPARING_SECONDS = 0.4
-FASTEST_HURRY = 1.6
+# More than this is heard as a sudden jump in the middle of a sentence.
+FASTEST_HURRY = 1.35
 # Two different people may speak at the same time for this long, as in a real conversation.
 LONGEST_OVERLAP_SECONDS = 0.25
 
