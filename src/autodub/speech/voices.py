@@ -1,8 +1,8 @@
 """The English voices to choose from.
 
 The second letter of every name tells whether it is a woman (f) or a man (m), the first one the
-accent. The model has four voices trained in India. The others are mixed from those and from
-voices that are easier to understand at high speed.
+accent. The Indian ones are mixed from the model's voices from India, which are hard to understand
+at high speed, and from clearer ones.
 """
 
 from __future__ import annotations
@@ -13,17 +13,17 @@ ACCENT_LETTERS = {"h": INDIAN, "a": AMERICAN, "b": BRITISH}
 
 # How much of each of the model's voices goes into our own ones.
 MIXED_VOICES = {
-    "hf_asha": {"hf_alpha": 0.5, "af_heart": 0.5},
-    "hf_meera": {"hf_beta": 0.5, "af_bella": 0.5},
-    "hf_kavya": {"hf_alpha": 1.0},
-    "hf_priya": {"hf_beta": 1.0},
-    "hf_divya": {"hf_alpha": 0.5, "bf_emma": 0.5},
-    "hf_neha": {"hf_beta": 0.5, "af_kore": 0.5},
-    "hm_arjun": {"hm_omega": 0.5, "am_michael": 0.5},
-    "hm_vikram": {"hm_omega": 1.0},
-    "hm_kabir": {"hm_psi": 1.0},
-    "hm_dev": {"hm_omega": 0.5, "am_puck": 0.5},
-    "hm_anand": {"hm_psi": 0.5, "bm_george": 0.5},
+    "hf_asha": {"hf_alpha": 0.25, "af_heart": 0.75},
+    "hf_meera": {"hf_beta": 0.25, "af_bella": 0.75},
+    "hf_kavya": {"hf_alpha": 0.25, "af_sarah": 0.75},
+    "hf_priya": {"hf_beta": 0.25, "af_nova": 0.75},
+    "hf_divya": {"hf_alpha": 0.25, "bf_emma": 0.75},
+    "hf_neha": {"hf_beta": 0.25, "af_aoede": 0.75},
+    "hm_arjun": {"hm_omega": 0.25, "am_michael": 0.75},
+    "hm_kabir": {"hm_psi": 0.25, "bm_george": 0.75},
+    "hm_anand": {"hm_psi": 0.25, "am_liam": 0.75},
+    "hm_vikram": {"hm_omega": 0.25, "am_onyx": 0.75},
+    "hm_dev": {"hm_omega": 0.25, "bm_daniel": 0.75},
 }
 
 # From the best sounding voices to the plainest. Voices that a listening model could not clearly

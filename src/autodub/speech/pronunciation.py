@@ -45,6 +45,7 @@ JAPANESE_NAME = re.compile(
 )
 
 # Sounds of American English and what they become in India, applied from first to last.
+# Curled-back t and d and a tapped r are left out: at double speed they were understood worse.
 INDIAN_SOUNDS = (
     ("ɾ", "t"),  # "better" has a real t
     ("ᵻ", "ɪ"),
@@ -53,9 +54,6 @@ INDIAN_SOUNDS = (
     ("ɹɹ", "ɹ"),
     ("eɪ", "eː"),  # "day" and "go" have one steady vowel
     ("oʊ", "oː"),
-    ("t(?!ʃ)", "ʈ"),  # t and d with the tongue curled back
-    ("d(?!ʒ)", "ɖ"),
-    ("ɹ", "ɾ"),  # a tapped r
 )
 
 
