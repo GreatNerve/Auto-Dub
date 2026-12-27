@@ -19,6 +19,10 @@ dependencies = [
     "soundfile",
     "torch==2.14.1",
     "windows-capture>=2.0",
+    "winrt-runtime",
+    "winrt-windows-foundation",
+    "winrt-windows-foundation-collections",
+    "winrt-windows-media-control",
 ]
 
 [project.gui-scripts]

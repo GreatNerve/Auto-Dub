@@ -223,7 +223,6 @@ def main() -> None:
     options = parser.parse_args()
 
     settings = Settings(subtitles=SubtitleSettings(area=(0.02, 0.8, 0.98, 0.98)))
-    settings.speech.playback_speed = options.speed
     observer = Observer()
     pipeline = DubbingPipeline(settings, observer)
     pipeline.load()
@@ -241,7 +240,7 @@ def main() -> None:
         current_line[0], started = line.text, time.perf_counter()
         original_speak(line)
         start_delays_ms.append(narrator.last_start_delay_ms)
-        speeds.append(pipeline._pace.speed())
+        speeds.append(narrator.last_speed)
         speaking_ms.append((time.perf_counter() - started) * 1000)
 
     def noted_choose(line_appeared_at: float) -> str:

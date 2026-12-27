@@ -14,6 +14,7 @@ from autodub.audio.sound import (
     milliseconds_to_samples,
     samples_to_milliseconds,
 )
+from autodub.audio.time_compression import compress_time
 from autodub.settings import MixerSettings
 
 SPLICE_MS = 5
@@ -105,6 +106,12 @@ class Mixer:
                 later = milliseconds_to_samples(max(0, self._settings.speech_shift_ms))
                 self._speech.push(np.zeros((later, 1), np.float32))
             self._speech.push(speech.reshape(-1, 1))
+
+    def hurry_speech(self, factor: float) -> None:
+        """Speed up the speech still waiting, to make room for the next line."""
+        with self._lock:
+            waiting = self._speech.pull(self._speech.available)
+            self._speech.push(compress_time(waiting[:, 0], factor).reshape(-1, 1))
 
     def change_settings(self, settings: MixerSettings) -> None:
         """Use new levels and timing."""

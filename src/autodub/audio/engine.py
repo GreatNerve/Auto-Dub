@@ -25,6 +25,7 @@ from autodub.audio.messages import (
     EngineReady,
     EngineStatus,
     Event,
+    HurrySpeech,
     PlaySpeech,
     Quit,
     SetBypass,
@@ -236,6 +237,8 @@ class AudioEngine:
                 case PlaySpeech():
                     if self._session is not None:
                         self._session.play_speech(command.speech)
+                case HurrySpeech():
+                    self._mixer.hurry_speech(command.factor)
                 case ChangeMixer():
                     self._mixer.change_settings(command.settings)
                 case SetBypass():

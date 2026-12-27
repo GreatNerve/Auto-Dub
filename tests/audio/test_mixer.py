@@ -102,3 +102,14 @@ def test_speech_waits_while_the_video_is_paused() -> None:
     assert mixer.render(5000) == pytest.approx(0)
     mixer.hold_speech(False)
     assert mixer.render(600) == pytest.approx(0.3)
+
+
+def test_waiting_speech_can_be_hurried_to_make_room() -> None:
+    mixer = Mixer(MixerSettings(), STEP)
+    second = 48_000
+    mixer.add_speech(np.full(second, 0.2, np.float32))
+    mixer.hurry_speech(1.5)
+    mixer.add_speech(np.full(second, 0.4, np.float32))
+    played = mixer.render(2 * second)[:, 0]
+    assert np.count_nonzero(played > 0.35) == pytest.approx(second, rel=0.03)
+    assert np.count_nonzero(played > 0.05) == pytest.approx(second + second / 1.5, rel=0.05)

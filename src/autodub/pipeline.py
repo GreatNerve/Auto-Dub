@@ -13,6 +13,7 @@ from autodub.audio.messages import (
     EngineFailed,
     EngineReady,
     EngineStatus,
+    HurrySpeech,
     PlaySpeech,
     SetBypass,
     StartDubbing,
@@ -21,6 +22,7 @@ from autodub.audio.messages import (
 )
 from autodub.audio.sound import Samples
 from autodub.model_store import ModelStore
+from autodub.playback_speed import PlaybackSpeedReader
 from autodub.settings import Settings
 from autodub.speech.narrator import Narrator
 from autodub.speech.pace import SpeechPace
@@ -32,6 +34,7 @@ from autodub.subtitles.window_capture import WindowCapture, is_black
 
 LONGEST_LOADING_SECONDS = 120
 EVENT_WAIT_SECONDS = 0.2
+PLAYBACK_SPEED_CHECK_SECONDS = 0.3
 BLACK_PICTURE_WARNING_SECONDS = 4
 CLOSING_SECONDS = 5
 
@@ -78,7 +81,12 @@ class DubbingPipeline:
         self._chooser = VoiceChooser(self._settings.voice_choice, self._settings.speech)
         self._pace = SpeechPace(self._settings.speech)
         self._narrator = Narrator(
-            speech_engine, self._chooser, self._pace, self._settings.speech, self._play
+            speech_engine,
+            self._chooser,
+            self._pace,
+            self._settings.speech,
+            self._play,
+            self._hurry,
         )
         self._wait_for_audio_engine()
         threading.Thread(target=self._handle_audio_events, name="events", daemon=True).start()
@@ -86,13 +94,19 @@ class DubbingPipeline:
     def start(self, window: WindowCapture, player_process_id: int) -> None:
         """Start dubbing a window whose sound comes from the given process."""
         self.stop()
-        self._stop_watching.clear()
+        self._stop_watching = threading.Event()
         self._pace.forget()
         self._audio.send(StartDubbing(player_process_id))
         self._watching = threading.Thread(
             target=self._watch_subtitles, args=(window,), name="subtitles", daemon=True
         )
         self._watching.start()
+        threading.Thread(
+            target=self._follow_playback_speed,
+            args=(player_process_id, self._stop_watching),
+            name="playback speed",
+            daemon=True,
+        ).start()
 
     def stop(self) -> None:
         """Stop dubbing and give the player its own sound back."""
@@ -103,6 +117,16 @@ class DubbingPipeline:
         self._watching = None
         self._narrator.forget_waiting_lines()
         self._audio.send(StopDubbing())
+
+    @property
+    def playback_speed(self) -> float | None:
+        """How fast the video plays, if the player reports it."""
+        return self._pace.playback_speed
+
+    @property
+    def speaking_speed(self) -> float:
+        """How fast the last line was spoken."""
+        return self._narrator.last_speed
 
     @property
     def speech_start_delay_ms(self) -> float:
@@ -130,6 +154,9 @@ class DubbingPipeline:
     def _play(self, speech: Samples) -> None:
         self._audio.send(PlaySpeech(speech))
 
+    def _hurry(self, factor: float) -> None:
+        self._audio.send(HurrySpeech(factor))
+
     def _wait_for_audio_engine(self) -> None:
         deadline = time.monotonic() + LONGEST_LOADING_SECONDS
         while time.monotonic() < deadline and self._audio.is_running:
@@ -154,6 +181,17 @@ class DubbingPipeline:
                     self._listener.status_changed(status)
                 case EngineFailed(message=message):
                     self._listener.problem_found(message)
+
+    def _follow_playback_speed(self, player_process_id: int, stopping: threading.Event) -> None:
+        try:
+            reader = PlaybackSpeedReader(player_process_id)
+        except OSError:
+            logger.exception("Windows cannot report playback speeds")
+            return
+        while not stopping.wait(PLAYBACK_SPEED_CHECK_SECONDS):
+            playback_speed = reader.read()
+            if playback_speed is not None and playback_speed != self._pace.playback_speed:
+                self._pace.video_plays_at(playback_speed)
 
     def _watch_subtitles(self, window: WindowCapture) -> None:
         watcher = SubtitleWatcher(self._reader, self._settings.subtitles)

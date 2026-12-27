@@ -51,11 +51,12 @@ class SpeechSettings:
 
     male_voice: str = "am_michael"
     female_voice: str = "af_heart"
-    # The speaking speed, also used at first when the original pace is matched.
-    playback_speed: float = 2.0
-    match_original_pace: bool = True
+    # Follow the playback speed of the video. The manual speed is used when this is off.
+    automatic_speed: bool = True
+    manual_speed: float = 1.5
     fastest_catch_up: float = 1.25
     longest_waiting_lines: int = 2
+    latest_start_seconds: float = 2.0
 
 
 @dataclass

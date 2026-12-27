@@ -46,9 +46,10 @@ PREVIEW_HEIGHT = 100
 PERCENT = 100
 LOUDEST_PERCENT = 200
 EARLIEST_SPEECH_MS, LATEST_SPEECH_MS, SPEECH_SHIFT_STEP_MS = -1000, 1000, 50
-SLOWEST_PLAYBACK, FASTEST_PLAYBACK, PLAYBACK_STEP = 0.5, 2.5, 0.25
+SLOWEST_SPEECH, FASTEST_SPEECH, SPEECH_SPEED_STEP = 0.5, 3.0, 0.25
 LOWEST_PITCH_LIMIT_HZ, HIGHEST_PITCH_LIMIT_HZ = 100, 300
 VOICE_SAMPLE_TEXT = "Hello! This is how I will sound."
+VOICE_SAMPLE_SPEED = 1.2
 
 
 class PipelineNews(QObject):
@@ -162,20 +163,20 @@ class MainWindow(QMainWindow):
             row.addWidget(test)
             form.addRow(setting_name.replace("_", " ").capitalize(), row)
 
+        automatic = QCheckBox("Follow the playback speed of the video")
+        automatic.setChecked(self._settings.speech.automatic_speed)
         speed = QDoubleSpinBox(suffix="x")
-        speed.setRange(SLOWEST_PLAYBACK, FASTEST_PLAYBACK)
-        speed.setSingleStep(PLAYBACK_STEP)
-        speed.setValue(self._settings.speech.playback_speed)
+        speed.setRange(SLOWEST_SPEECH, FASTEST_SPEECH)
+        speed.setSingleStep(SPEECH_SPEED_STEP)
+        speed.setValue(self._settings.speech.manual_speed)
+        speed.setEnabled(not self._settings.speech.automatic_speed)
         speed.valueChanged.connect(
-            lambda value: setattr(self._settings.speech, "playback_speed", value)
+            lambda value: setattr(self._settings.speech, "manual_speed", value)
         )
-        match_pace = QCheckBox("Match the pace of the original")
-        match_pace.setChecked(self._settings.speech.match_original_pace)
-        match_pace.toggled.connect(
-            lambda on: setattr(self._settings.speech, "match_original_pace", on)
-        )
-        form.addRow("Speaking speed", speed)
-        form.addRow("", match_pace)
+        automatic.toggled.connect(lambda on: setattr(self._settings.speech, "automatic_speed", on))
+        automatic.toggled.connect(speed.setDisabled)
+        form.addRow("Speaking speed", automatic)
+        form.addRow("Fixed speed instead", speed)
 
         shift = QSpinBox(suffix=" ms")
         shift.setRange(EARLIEST_SPEECH_MS, LATEST_SPEECH_MS)
@@ -347,6 +348,8 @@ class MainWindow(QMainWindow):
             return
         self._measurements.setText(
             f"Playing on {status.output_device or 'no device'}\n"
+            f"Video speed {self._playback_speed_text()}   "
+            f"Speaking speed {self._pipeline.speaking_speed:.1f}x\n"
             f"Sound delay {status.total_delay_ms:.0f} ms   "
             f"Speech starts after {self._pipeline.speech_start_delay_ms:.0f} ms   "
             f"Voice removal {status.separation_ms:.0f} ms   "
@@ -359,11 +362,15 @@ class MainWindow(QMainWindow):
         if not status.player_has_sound:
             self._message.setText("The chosen application is not playing any sound yet.")
 
+    def _playback_speed_text(self) -> str:
+        speed = self._pipeline.playback_speed
+        return f"{speed:g}x" if speed else "not reported by this player"
+
     # Settings
 
     def _play_voice_sample(self, choice: QComboBox) -> None:
         speech = self._pipeline.speech_engine.speak(
-            VOICE_SAMPLE_TEXT, choice.currentText(), self._settings.speech.playback_speed
+            VOICE_SAMPLE_TEXT, choice.currentText(), VOICE_SAMPLE_SPEED
         )
         sounddevice.play(speech, SAMPLE_RATE)
 

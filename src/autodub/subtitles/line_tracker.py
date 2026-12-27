@@ -13,6 +13,9 @@ SPEAKER_LABEL = re.compile(r"^\s*[A-Z][A-Z0-9 .'-]{1,24}:\s*")
 SPEAKER_DASH = re.compile(r"^\s*[-–—]\s*")
 SPACES = re.compile(r"\s+")
 PLAYER_CLOCK = re.compile(r"^[\d:/\s.]*\d:\d\d[\d:/\s.]*$")
+# Reading sometimes sees a speck between two words as a comma or full stop.
+SPECK_BETWEEN_WORDS = re.compile(r"(?<=[a-z])[.,](?=[a-z])")
+STRAY_DIGIT = re.compile(r"^\d$|(?<=[.!?]) \d$")
 ANY_LETTER_OR_DIGIT = re.compile(r"[^\W_]")
 
 
@@ -20,7 +23,9 @@ def clean_line(line: str) -> str:
     """Remove what is not spoken, such as sound notes, speaker names and the player's clock."""
     if MUSIC_LINE.search(line) or PLAYER_CLOCK.match(line):
         return ""
-    spoken = SPACES.sub(" ", SPEAKER_LABEL.sub("", SOUND_NOTE.sub(" ", line))).strip()
+    spoken = SPEAKER_LABEL.sub("", SOUND_NOTE.sub(" ", line))
+    spoken = SPACES.sub(" ", SPECK_BETWEEN_WORDS.sub(" ", spoken)).strip()
+    spoken = STRAY_DIGIT.sub("", spoken)
     return spoken if ANY_LETTER_OR_DIGIT.search(spoken) else ""
 
 
