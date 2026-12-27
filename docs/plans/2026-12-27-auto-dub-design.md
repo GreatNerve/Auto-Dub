@@ -14,8 +14,9 @@ You watch subtitled anime with Japanese audio and want to hear it in English. Th
 | Sync | Watch in the normal player; a small background-audio delay is accepted |
 | Voices | Automatic male/female choice from the pitch of the original voice |
 | Setup | One standalone app, OBS-style source pickers, no separate driver install |
+| Playback speed | Mostly 2x, so 2x is the main target; 1x must work too |
 | Songs | Hotkey switches to the original audio, with dubbing off |
-| Users | Only you, on this laptop (RTX 3050 6 GB, 16 GB RAM, Windows 11) |
+| Users | You, on this laptop (RTX 3050 6 GB, 16 GB RAM, Windows 11), delivered as one setup file that can be copied elsewhere |
 
 ## Approach
 
@@ -24,7 +25,7 @@ Python 3.11 with `uv` and a PySide6 window. **Choose for best sound and lowest d
 - **GPU:** mainly for voice removal, the heaviest job. Any speed gained is spent on a better model or a shorter delay. A little is left free so the video itself does not stutter.
 - **CPU (10 cores):** OCR and pitch detection run in parallel. Speech runs on whichever of GPU or CPU gives the lowest overall delay.
 - **Separate processes:** voice removal and audio output get their own process at raised priority, so OCR or the window can never cause a dropout.
-- **Runtime:** the fastest of TensorRT, CUDA (ONNX or PyTorch) and DirectML on this laptop.
+- **Runtime:** the fastest of TensorRT, CUDA (ONNX or PyTorch) and DirectML on this laptop. If DirectML is close, prefer it: the single setup file is far smaller and runs on any graphics card.
 - **Preloading:** all models are loaded and warmed up before Start is enabled, so the first line is not late.
 
 ```
@@ -47,7 +48,7 @@ Player audio --capture--> remover -> original voice --+                         
 ### Behaviour
 
 - **Subtitle handling:** wait for two matching reads (handles fade-ins), never repeat the same line, drop `[sound notes]`, `♪` lines and `NAME:` labels, and split two-speaker `-` lines.
-- **Keeping up:** if a new line arrives while one is playing, speak faster, up to 1.4x. If more than two lines are waiting, drop the oldest.
+- **Keeping up:** a playback speed setting (1x to 2x) sets the base speaking speed. If lines still queue up, speak faster, up to the fastest speed that stays clear in the step 0 test. If more than two lines are waiting, drop the oldest.
 - **Bypass hotkey:** plays the captured original through the same path, so there is no volume jump, and stops dubbing.
 - **Safety:** restore the player's volume on stop and exit. The old volume is also saved to disk, so it is restored at next launch after a crash.
 - **Overload:** if separation falls behind, play the original audio and show a warning, rather than stuttering.
@@ -69,39 +70,84 @@ Player audio --capture--> remover -> original voice --+                         
 |---|---|---|
 | Near-silent volume plus boost | Original inaudible, boosted capture sounds clean | Route the player to an unused existing output; VB-CABLE only with your approval |
 | Voice-removal speed on the RTX 3050: each model on each runtime, with a video playing and speech running | Each pass finishes within about 70% of its audio step; total delay 0.7 s or less, then pushed as low as possible | fp16 or shorter context; otherwise you decide whether a longer delay is acceptable |
-| Voice-removal quality: the same anime clips through every model that is fast enough | You compare them blind and pick the best | Keep the baseline and raise its look-ahead, trading delay for quality |
+| Voice-removal quality: the same anime clips, at 1x and 2x playback, through every model that is fast enough | You compare them blind and pick the best | Keep the baseline and raise its look-ahead, trading delay for quality |
 | Screen capture on each site and player you use | Subtitles readable | That site is listed as unsupported |
+| Speech at 2x: clarity, speed and time to first sound | Clear to you at 2x, and keeps up with typical subtitles at 2x | Generate at normal speed and time-compress, or shorten pauses |
 | OCR comparison on about 50 real subtitle frames | At least 98% of characters correct, under 100 ms | Enlarge/threshold the image, or use the other engine |
 
 The 0.5 s delay I quoted is an estimate. Published Demucs speeds are for faster cards and disagree widely, so this test decides the real figure.
+
+### Step 0 results (2026-12-27, short tests)
+
+- **Hiding the original:** works at 0.1% volume, also in Chrome; the sound belongs to a child process, so match the whole process tree.
+- **Voice removal:** HT-Demucs, fp16, CUDA, 5 s context, 200 ms step: 116 ms median, 138 ms worst, 0 of 29 passes late with speech running. Delay about 0.43 s.
+- **Rejected:** RoFormer (1.2 to 3.1 s per pass). The fine-tuned Demucs is no better at 2x. DirectML runs out of memory in the model's final inverse-STFT step.
+- **OCR:** RapidOCR on isolated letters, detector size 480: 30 of 30 synthetic lines exact, about 55 ms.
+- **Speech:** Kokoro on CPU, about 450 ms per line under load; the GPU is no faster. 28 to 31 characters per second at its 2x limit.
+- **Window capture:** 9 ms, works while covered.
+- **Still open:** real anime clips and sites, a film-dialogue model, load while a video plays, listening by the user.
 
 **1. Audio path:** capture, separate, play background. *Check: a 30-minute episode plays without dropouts or growing delay.*
 **2. Subtitles:** capture, area selection, OCR, clean-up. *Check: the log matches the subtitles of a test episode, with no repeats.*
 **3. Speech:** Kokoro, queue, speed-up, mixing. *Check: a full scene is dubbed, and lines start within about 0.7 s of appearing.*
 **4. Male/female choice.** *Check: right for most lines in a mixed scene; threshold adjustable.*
 **5. Main window, saved settings, hotkeys.** *Check: usable from launch to dubbing without a terminal.*
-**6. Package** with PyInstaller as a folder with an `.exe`, models included. *Check: runs with networking off.*
+**6. Package** as one `AutoDub-Setup.exe` (PyInstaller, then Inno Setup) with the models included. *Check: installs and runs from that single file with networking off.* Docker is not possible: a container cannot see the Windows desktop or its audio.
 
-Not included: translation, other languages, per-character voices, automatic song detection, delayed video window, installer, support for other GPUs.
+Not included: translation, other languages, per-character voices, automatic song detection, delayed video window, tuning for other computers.
+
+## Code quality rules
+
+- **Readable names:** full words that say what a thing is, with units where they matter (`playback_delay_ms`, `subtitle_text`). No single letters or private abbreviations.
+- **Small pieces:** one job per file and per function. Type hints everywhere, and a short docstring on each public function and class.
+- **Swappable parts:** the voice remover, subtitle reader, speech engine and voice chooser each sit behind a small interface. A new language, model or voice is a new file, not a change to the pipeline.
+- **One direction:** the window talks to the pipeline, and the pipeline talks to the parts. Parts never import each other or the window.
+- **Standard conventions:** PEP 8 names and the `src/` layout, checked automatically by `ruff` (style, names, docstrings, type hints) and `mypy`.
+- **No magic numbers:** every tunable value has a name and lives in `settings.py`.
+- **Tests beside every rule** that decides something (clean-up, queueing, speed, voice choice).
+- Code in `spikes/` is throwaway and is never copied into the app.
+
+## Machine-learning project rules
+
+- **Model list:** `models.toml` names every model with its version, source, licence and checksum. The app refuses a file that does not match.
+- **Same steps everywhere:** each model has one `load`, `warm_up` and `run`, with its input and output preparation in the same file. The app and the benchmarks use the same code.
+- **Benchmarks:** `benchmarks/` measures speed, separation quality and OCR accuracy on fixed samples at 1x and 2x, and saves dated results. A model is changed only when these improve.
+- **Repeatable:** dependencies are locked with `uv.lock`, and random test data uses fixed seeds.
+- **Live measurements:** the app logs time per stage, total delay, late passes and GPU memory.
+- No training is planned; only existing models are used.
 
 ## Files
 
 ```
+README.md
 pyproject.toml
 docs/plans/2026-12-27-auto-dub-design.md   this design
 spikes/                                    step 0 scripts
+models.toml                                model versions, sources, licences, checksums
+benchmarks/                                speed and quality tests
 src/autodub/
-  audio_capture.py   process loopback, volume lowering and restore
-  separator.py       streaming voice removal (own process)
-  screen_capture.py  window capture and crop
-  subtitles.py       OCR, change detection, clean-up, repeats
-  speech.py          Kokoro, queue, speed
-  voice_pick.py      pitch to male/female
-  mixer.py           delay, levels, bypass, output
-  pipeline.py        processes, preloading and start/stop
-  ui/                main window, area selector
-  settings.py        saved settings
-tests/
+  app.py                     starts the application
+  settings.py                named, saved settings
+  model_store.py             finds and checks the model files
+  pipeline.py                connects the parts, start/stop, preloading
+  audio/
+    player_capture.py        records the player and hides its original sound
+    voice_remover.py         interface, and the streaming Demucs version
+    mixer.py                 levels, delay, bypass, speaker output
+  subtitles/
+    window_capture.py        pictures of the subtitle area
+    text_isolation.py        keeps only the subtitle letters
+    text_reader.py           interface, and the RapidOCR version
+    line_tracker.py          clean-up, repeats, new-line detection
+  speech/
+    speech_engine.py         interface, and the Kokoro version
+    speech_queue.py          speaking order and speed at 1x to 2x
+    voice_chooser.py         male or female from the original voice
+  ui/
+    main_window.py
+    subtitle_area_selector.py
+tests/                       same layout as src/autodub
+packaging/                   PyInstaller and Inno Setup files
 ```
 
 Before step 0: run `git init`, work on a feature branch, and commit the design document using your personal signed identity, with no Claude attribution.
@@ -110,5 +156,5 @@ Before step 0: run `git init`, work on a feature branch, and commit the design d
 
 - **Unit tests (pytest):** subtitle clean-up and repeats, queue and speed rules, pitch choice on sample voices, streaming chunks joining without gaps, and volume restore after a simulated crash.
 - **Offline end-to-end test:** feed a recorded clip and its frames through the pipeline, then check the spoken lines against a known list and measure the remaining voice level.
-- **Live test:** one full episode each in a browser and in a local player, logging delay, dropouts, GPU memory (under 6 GB) and missed lines. You judge the sound.
+- **Live test:** one full episode at 2x each in a browser and in a local player, logging delay, dropouts, GPU memory (under 6 GB) and missed lines. You judge the sound.
 - **Offline check:** run the packaged app with networking disabled.
