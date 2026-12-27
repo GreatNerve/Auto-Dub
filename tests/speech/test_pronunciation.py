@@ -1,6 +1,6 @@
 import pytest
 
-from autodub.speech.pronunciation import AMERICAN, INDIAN, readable, to_sounds, with_indian_sounds
+from autodub.speech.pronunciation import readable, to_sounds
 
 
 @pytest.mark.parametrize(
@@ -28,11 +28,6 @@ def test_japanese_names_are_read_in_japanese_syllables() -> None:
     def spell(words: str) -> str:
         return f"<{words.strip()}>"
 
-    assert to_sounds("Hello Komaro-san!", AMERICAN, spell) == "<Hello> koʊˈmɑːɹoʊ sɑːn <!>"
-    assert to_sounds("Excited, Michinoku", INDIAN, str.strip) == ("Excited, mitʃiˈnoːku")
-    assert to_sounds("Potato soup", AMERICAN, spell) == "<Potato soup>"
-
-
-def test_indian_english_has_its_own_sounds() -> None:
-    assert with_indian_sounds("bˈɛɾɚ dˈeɪ") == "bˈɛtəɹ dˈeː"
-    assert with_indian_sounds("tʃˈɜːtʃ dʒˈʌdʒ") == "tʃˈɜːɹtʃ dʒˈʌdʒ"
+    assert to_sounds("Hello Komaro-san!", spell) == "<Hello> koʊˈmɑːɹoʊ sɑːn <!>"
+    assert to_sounds("Excited, Michinoku", str.strip) == ("Excited, mitʃiˈnoʊku")
+    assert to_sounds("Potato soup", spell) == "<Potato soup>"
