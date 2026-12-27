@@ -18,7 +18,7 @@ def listener() -> CedGenderListener:
     return CedGenderListener(ModelStore().path("sound_recogniser"))
 
 
-@pytest.mark.parametrize("voice", ["af_heart", "bf_emma", "jf_alpha", "am_michael", "bm_george"])
+@pytest.mark.parametrize("voice", ["hf_asha", "bf_emma", "jf_alpha", "hm_arjun", "bm_george"])
 def test_hears_women_and_men(
     engine: KokoroSpeechEngine, listener: CedGenderListener, voice: str
 ) -> None:

@@ -35,6 +35,8 @@ from autodub.sources import (
     list_sound_applications,
     list_video_windows,
 )
+from autodub.speech.pronunciation import ACCENTS
+from autodub.speech.voices import display_name, voices_of
 from autodub.subtitles.window_capture import WindowCapture, crop_to_area
 from autodub.ui.global_hotkey import GlobalHotkey
 from autodub.ui.pictures import to_pixmap
@@ -151,7 +153,13 @@ class MainWindow(QMainWindow):
     def _build_voices(self) -> QGroupBox:
         self._voice_choices = {"female_voice": QComboBox(), "male_voice": QComboBox()}
         self._test_buttons = []
+        self._accent_choice = QComboBox()
+        self._accent_choice.addItems(ACCENTS)
+        self._accent_choice.setCurrentText(self._settings.speech.accent)
+        self._accent_choice.setEnabled(False)
+        self._accent_choice.currentTextChanged.connect(self._change_accent)
         form = QFormLayout()
+        form.addRow("Accent", self._accent_choice)
         for setting_name, choice in self._voice_choices.items():
             test = QPushButton("Test")
             test.setEnabled(False)
@@ -161,6 +169,13 @@ class MainWindow(QMainWindow):
             row.addWidget(choice, stretch=1)
             row.addWidget(test)
             form.addRow(setting_name.replace("_", " ").capitalize(), row)
+        self._list_voices()
+        for setting_name, choice in self._voice_choices.items():
+            choice.currentIndexChanged.connect(
+                lambda _index, name=setting_name, box=choice: setattr(
+                    self._settings.speech, name, box.currentData()
+                )
+            )
 
         characters = QCheckBox("A different voice for each character")
         characters.setChecked(self._settings.speech.voice_for_each_character)
@@ -241,16 +256,9 @@ class MainWindow(QMainWindow):
             self._news.loaded.emit()
 
     def _models_loaded(self) -> None:
-        for setting_name, choice in self._voice_choices.items():
-            sex = setting_name[0]
-            names = self._pipeline.speech_engine.voices()
-            choice.addItems([name for name in names if name[1] == sex])
-            choice.setCurrentText(getattr(self._settings.speech, setting_name))
-            choice.currentTextChanged.connect(
-                lambda voice, name=setting_name: setattr(self._settings.speech, name, voice)
-            )
         for button in self._test_buttons:
             button.setEnabled(True)
+        self._accent_choice.setEnabled(True)
         self._forget_button.setEnabled(True)
         self._start_button.setEnabled(True)
         self._message.setText("Ready. Choose the video window and mark the subtitles.")
@@ -367,13 +375,34 @@ class MainWindow(QMainWindow):
         if not status.player_has_sound:
             self._message.setText("The chosen application is not playing any sound yet.")
 
+    def _list_voices(self) -> None:
+        """Offer the voices with the chosen accent, and use the first if the saved one is not."""
+        speech = self._settings.speech
+        for setting_name, choice in self._voice_choices.items():
+            voices = voices_of(speech.accent, is_female=setting_name == "female_voice")
+            if getattr(speech, setting_name) not in voices:
+                setattr(speech, setting_name, voices[0])
+            wanted = voices.index(getattr(speech, setting_name))
+            choice.blockSignals(True)
+            choice.clear()
+            for voice in voices:
+                choice.addItem(display_name(voice), voice)
+            choice.setCurrentIndex(wanted)
+            choice.blockSignals(False)
+
+    def _change_accent(self, accent: str) -> None:
+        self._settings.speech.accent = accent
+        self._list_voices()
+        self._pipeline.forget_characters()
+
     def _change_character_voices(self, on: bool) -> None:
         self._settings.speech.voice_for_each_character = on
 
     def _voice_text(self) -> str:
         if not self._settings.speech.voice_for_each_character:
-            return self._pipeline.last_voice
-        return f"{self._pipeline.last_voice} ({self._pipeline.character_count} characters so far)"
+            return display_name(self._pipeline.last_voice)
+        name = display_name(self._pipeline.last_voice)
+        return f"{name} ({self._pipeline.character_count} characters so far)"
 
     def _playback_speed_text(self) -> str:
         speed = self._pipeline.playback_speed
@@ -383,7 +412,7 @@ class MainWindow(QMainWindow):
 
     def _play_voice_sample(self, choice: QComboBox) -> None:
         speech = self._pipeline.speech_engine.speak(
-            VOICE_SAMPLE_TEXT, choice.currentText(), VOICE_SAMPLE_SPEED
+            VOICE_SAMPLE_TEXT, choice.currentData(), VOICE_SAMPLE_SPEED
         )
         sounddevice.play(speech, SAMPLE_RATE)
 
