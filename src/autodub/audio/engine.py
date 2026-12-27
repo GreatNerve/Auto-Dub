@@ -14,7 +14,6 @@ from pathlib import Path
 import numpy as np
 import psutil
 import sounddevice
-import torch
 from comtypes import CoInitialize, CoUninitialize
 
 from autodub.audio.loudness import VoiceLoudness
@@ -202,14 +201,14 @@ class AudioEngine:
         self._commands = commands
         self._events = events
         self._remover = DemucsVoiceRemover(model_path, settings.voice_removal)
-        self._remover.warm_up()
+        self._is_fast_enough = self._remover.warm_up() < settings.voice_removal.step_ms
         self._mixer = Mixer(settings.mixer, self._remover.step_samples)
         self._session: DubbingSession | None = None
 
     def run(self) -> None:
         """Work until told to quit."""
         restore_volumes(VolumeRecord())
-        self._events.put(EngineReady(uses_graphics_card=torch.cuda.is_available()))
+        self._events.put(EngineReady(self._is_fast_enough))
         next_status_at = 0.0
         try:
             while self._carry_out_commands() and not _application_is_gone():
@@ -291,8 +290,6 @@ def run_audio_engine(
     """Entry point of the audio process."""
     log_to_file("audio")
     psutil.Process().nice(psutil.HIGH_PRIORITY_CLASS)
-    # The graphics card does the work, so extra processor threads would only slow speech down.
-    torch.set_num_threads(1)
     CoInitialize()
     try:
         AudioEngine(model_path, settings, commands, events).run()

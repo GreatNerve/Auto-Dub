@@ -95,8 +95,9 @@ The 0.5 s delay I quoted is an estimate. Published Demucs speeds are for faster 
 - **Speaking speed** follows the playback speed that the player reports to Windows, and how long lines of that length stay visible in this video. At 2x on the episode, lines start about 0.8 s after their subtitle.
 - **A voice for each character** (can be switched off): the CAM++ model recognises who speaks from the first 0.65 s of a line and learns from the whole line. With seven known speakers in random order at 2x, about 89% of lines were in the right voice; very similar speakers may share one.
 - In anime, boys speak around 210 Hz and girls around 340 Hz, so 240 Hz separates them.
+- **Setup file:** PyTorch made up 4.2 of 5 GB, so voice removal now runs through ONNX Runtime with DirectML, which also supports other graphics cards. One step takes 112 ms on the RTX 3050 and the result is 45 to 55 dB close to the original model. DirectML's graph fusion must stay off: with it, the output is garbage.
 - A browser stops drawing when another window covers it completely, so its subtitles cannot be read then.
-- Still open: other sites and players, a full 30-minute episode, step 6 (setup file).
+- Still open: other sites and players, a full 30-minute episode, other graphics cards.
 
 **1. Audio path:** capture, separate, play background. *Check: a 30-minute episode plays without dropouts or growing delay.*
 **2. Subtitles:** capture, area selection, OCR, clean-up. *Check: the log matches the subtitles of a test episode, with no repeats.*

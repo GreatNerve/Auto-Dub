@@ -60,7 +60,7 @@ Command = StartDubbing | StopDubbing | PlaySpeech | HurrySpeech | ChangeMixer | 
 class EngineReady:
     """The voice remover is loaded."""
 
-    uses_graphics_card: bool
+    is_fast_enough: bool
 
 
 @dataclass(frozen=True)

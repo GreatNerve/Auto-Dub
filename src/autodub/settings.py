@@ -16,7 +16,6 @@ SETTINGS_FILE = SETTINGS_FOLDER / "settings.json"
 class VoiceRemovalSettings:
     """How the original voices are separated from the music and effects."""
 
-    context_seconds: float = 5.0
     step_ms: int = 200
     crossfade_ms: int = 10
 

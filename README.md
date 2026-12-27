@@ -1,32 +1,91 @@
-# Auto-Dub
+<p align="center">
+  <img src="docs/images/banner.svg" alt="Auto-Dub: subtitled anime, spoken in English, live on your own PC" width="100%">
+</p>
 
-A Windows app that reads on-screen anime subtitles aloud in English and removes the original voices, live and fully offline. This is a working prototype.
+You found a great show, but it only has subtitles. Reading them means looking away from the picture, and at 2x speed you mostly read.
 
-## Use it
+**Auto-Dub reads the subtitles for you, out loud.** It watches the subtitle area of your screen, removes the original voices from the sound, and speaks each line in English instead. Music, effects and atmosphere stay. It happens live, while you watch in your normal browser.
 
-1. Double-click `.venv\Scripts\autodub.exe` and wait for "Ready".
-2. Play the video with subtitles on, press **Refresh lists**, and choose its window.
-3. Press **Select subtitle area** and drag a box around the subtitles. Do this again after switching to or from full screen.
-4. Press **Start dubbing**.
+## What it does
 
-`Ctrl+Alt+B` plays the untouched original, for example during songs. All tabs of a browser are dubbed together, so close other tabs that play sound.
+| | |
+|---|---|
+| 🎭 **A voice for each character** | Recognises who is speaking by the sound of their voice, and keeps the same English voice for them. |
+| 🎵 **Keeps the music** | Only the voices are taken out, and the English voice is as loud as the one it replaces. |
+| ⏩ **Follows your speed** | Watch at 1x, 1.5x or 2x. The speech speeds up with the video. |
+| ⏸️ **Pauses with you** | Pause the video, and the voice waits too. |
+| 🎧 **Follows your headphones** | Connect earbuds in the middle of a scene, and the sound moves along. |
+| 🔒 **Stays on your PC** | No internet, no account, no large language model. |
 
-The speaking speed follows the video. Each character gets an own voice; press **Start over** before another show, or switch this off under **Characters**.
+<p align="center">
+  <img src="docs/images/screenshot.png" alt="The Auto-Dub window while dubbing a test video" width="620">
+</p>
 
-Keep at least part of the video visible: browsers stop drawing a window that is completely covered.
+## How it works
 
-If the player is ever left silent, start Auto-Dub again: it restores the volume. Logs are in `%APPDATA%\AutoDub`.
+<p align="center">
+  <img src="docs/images/how-it-works.svg" alt="The picture becomes English speech, the sound loses its voices, and both are mixed" width="100%">
+</p>
 
-## Development
+Four small, specialised models work together, all on your own computer:
 
-Needs Windows 11, an NVIDIA graphics card and [uv](https://docs.astral.sh/uv/). Download the files listed in `models.toml` into `models/`.
+| Job | Model | Licence |
+|---|---|---|
+| Taking the voices out of the sound | [HT-Demucs](https://github.com/adefossez/demucs) | MIT |
+| Reading the subtitles | [PP-OCR](https://github.com/PaddlePaddle/PaddleOCR) through [RapidOCR](https://github.com/RapidAI/RapidOCR) | Apache 2.0 |
+| Recognising who speaks | [CAM++](https://github.com/modelscope/3D-Speaker) | Apache 2.0 |
+| Speaking English | [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) | Apache 2.0 |
+
+On a laptop with an RTX 3050, a line is typically spoken about 0.8 seconds after its subtitle appears at 2x speed. Music and effects run about half a second behind the picture.
+
+## Get started
+
+You need Windows 11 and a reasonably fast graphics card.
+
+1. Run `AutoDub-Setup.exe` and start Auto-Dub.
+2. Play your video with English subtitles on. Press **Refresh lists** and choose its window.
+3. Press **Select subtitle area** and drag a box around the subtitles.
+4. Press **Start dubbing** and enjoy the show.
+
+> [!TIP]
+> Press `Ctrl+Alt+B` during opening and ending songs to hear the original, and again to go back.
+
+<details>
+<summary><b>Something is not right?</b></summary>
+
+- **Wrong text is read aloud:** select the subtitle area again. Its position changes when you switch to or from full screen.
+- **No subtitles are found:** keep part of the video visible, because browsers stop drawing a window that is completely covered. If the letters have no dark outline, untick **Subtitles have a dark outline or box**.
+- **The preview is black:** the site is probably copy-protected. Auto-Dub does not work around that.
+- **Other sounds are dubbed too:** close other tabs that play sound, as a browser is dubbed as a whole.
+- **Men and women are mixed up:** change **Female voice from**. About 240 Hz suits anime, and 175 Hz suits films.
+- **A new show has the wrong voices:** press **Start over** next to **Characters**.
+- **The player stays silent afterwards:** start Auto-Dub again, and it gives the player its volume back.
+
+Log files are in `%APPDATA%\AutoDub`.
+
+</details>
+
+## Good to know
+
+This is a young project, tested so far in Brave and Chrome. It reads English subtitles and speaks English. Characters who sound very alike may share a voice.
+
+## For developers
+
+Everything is Python, managed with [uv](https://docs.astral.sh/uv/). Download the files listed in [models.toml](models.toml) into `models/`; the voice remover is made from its download with [tools/export_voice_remover.py](tools/export_voice_remover.py).
 
 ```
 uv sync
-uv run ruff check src tests benchmarks
-uv run mypy
-uv run pytest
-uv run python benchmarks/live_playback.py --speed 2 --music some_music.ogg
+uv run autodub                             # start the app
+uv run pytest                              # tests
+uv run ruff check src tests && uv run mypy # style and types
+uv run python packaging/build.py           # build dist/AutoDub-Setup.exe
 ```
 
-The design is in [docs/plans/2026-12-27-auto-dub-design.md](docs/plans/2026-12-27-auto-dub-design.md).
+| Folder | Contents |
+|---|---|
+| [src/autodub/audio](src/autodub/audio) | Recording, voice removal, mixing and playback |
+| [src/autodub/subtitles](src/autodub/subtitles) | Finding and reading subtitles |
+| [src/autodub/speech](src/autodub/speech) | Speaking, pace, and who gets which voice |
+| [src/autodub/ui](src/autodub/ui) | The window |
+| [benchmarks](benchmarks) | Repeatable speed and quality tests |
+| [docs/plans](docs/plans) | Design and measurements |

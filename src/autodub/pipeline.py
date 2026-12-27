@@ -181,9 +181,9 @@ class DubbingPipeline:
         deadline = time.monotonic() + LONGEST_LOADING_SECONDS
         while time.monotonic() < deadline and self._audio.is_running:
             match self._audio.next_event(EVENT_WAIT_SECONDS):
-                case EngineReady(uses_graphics_card=False):
+                case EngineReady(is_fast_enough=False):
                     self._listener.problem_found(
-                        "No NVIDIA graphics card found, so removing voices will be too slow."
+                        "This graphics card is too slow to remove the voices live."
                     )
                     return
                 case EngineReady():
@@ -210,10 +210,12 @@ class DubbingPipeline:
         except OSError:
             logger.exception("Windows cannot report playback speeds")
             return
-        while not stopping.wait(PLAYBACK_SPEED_CHECK_SECONDS):
+        while True:
             playback_speed = reader.read()
             if playback_speed is not None and playback_speed != self._pace.playback_speed:
                 self._pace.video_plays_at(playback_speed)
+            if stopping.wait(PLAYBACK_SPEED_CHECK_SECONDS):
+                return
 
     def _watch_subtitles(self, window: WindowCapture) -> None:
         watcher = SubtitleWatcher(self._reader, self._settings.subtitles)

@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import Protocol
 
 import numpy as np
-import torch
-from demucs.hf import load_safetensors_model
-from julius.resample import resample_frac
+import onnxruntime
+from scipy.signal import resample_poly
 
 from autodub.audio.sound import (
     CHANNELS,
@@ -17,13 +17,19 @@ from autodub.audio.sound import (
     SeparatedSound,
     milliseconds_to_samples,
 )
+from autodub.audio.spectrum import frequencies_to_sound, sound_to_frequencies
 from autodub.settings import VoiceRemovalSettings
 
-MODEL_SAMPLE_RATE = 44_100
+# The model runs at 44,100 samples per second: 147 for every 160 of ours.
+MODEL_SAMPLES, OUR_SAMPLES = 147, 160
+CONTEXT_SECONDS = 4
+# Extra samples around the wanted part, so that converting the rate does not spoil its edges.
+RATE_CONVERSION_MARGIN = 32
 # Demucs needs one full spectrum window of sound after the part it returns. With less than
 # that, quality drops sharply (arXiv 2609.35397).
 MODEL_LOOKAHEAD_MS = 93
 SILENCE_LEVEL = 1e-4
+WARM_UP_STEPS = 5
 
 
 class VoiceRemover(Protocol):
@@ -37,8 +43,8 @@ class VoiceRemover(Protocol):
     def lookahead_samples(self) -> int:
         """How far the returned sound lags behind the newest sound given."""
 
-    def warm_up(self) -> None:
-        """Run once so that the first real step is not slow."""
+    def warm_up(self) -> float:
+        """Prepare for the first real step, and return how many milliseconds a step takes."""
 
     def separate(self, step: Samples) -> SeparatedSound:
         """Take the next step and return the separated sound."""
@@ -52,18 +58,19 @@ class DemucsVoiceRemover:
 
     def __init__(self, model_path: Path, settings: VoiceRemovalSettings) -> None:
         """Load the model onto the graphics card."""
-        self._device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        torch.backends.cudnn.benchmark = True
-        self._model = load_safetensors_model(model_path).to(self._device).eval()
-        self._model.use_train_segment = False
-        self._voice_index = self._model.sources.index("vocals")
+        options = onnxruntime.SessionOptions()
+        options.enable_mem_pattern = False
+        # Merged operations are slightly faster but give completely wrong results for this model.
+        options.add_session_config_entry("ep.dml.disable_graph_fusion", "1")
+        graphics_card = ("DmlExecutionProvider", {"performance_preference": "high_performance"})
+        self._session = onnxruntime.InferenceSession(
+            str(model_path), options, providers=[graphics_card, "CPUExecutionProvider"]
+        )
 
         self._step = milliseconds_to_samples(settings.step_ms)
         self._crossfade = milliseconds_to_samples(settings.crossfade_ms)
         self._lookahead = milliseconds_to_samples(MODEL_LOOKAHEAD_MS) + self._crossfade
-        self._recent_sound = np.zeros(
-            (int(settings.context_seconds * SAMPLE_RATE), CHANNELS), np.float32
-        )
+        self._recent_sound = np.zeros((CONTEXT_SECONDS * SAMPLE_RATE, CHANNELS), np.float32)
         self._previous_voice_tail = np.zeros((self._crossfade, CHANNELS), np.float32)
         self._fade_in = np.linspace(0, 1, self._crossfade, dtype=np.float32)[:, None]
 
@@ -77,19 +84,23 @@ class DemucsVoiceRemover:
         """How far the returned sound lags behind the newest sound given."""
         return self._lookahead
 
-    def warm_up(self) -> None:
-        """Run a few times on noise so that the first real step is not slow."""
+    def warm_up(self) -> float:
+        """Run a few times on noise, and return how many milliseconds one step takes."""
         noise = np.random.default_rng(0).normal(0, 0.1, (self._step, CHANNELS)).astype(np.float32)
-        for _ in range(5):
+        durations = []
+        for _ in range(WARM_UP_STEPS):
+            started = time.perf_counter()
             self.separate(noise)
+            durations.append((time.perf_counter() - started) * 1000)
         self._recent_sound[:] = 0
         self._previous_voice_tail[:] = 0
+        return min(durations)
 
     def separate(self, step: Samples) -> SeparatedSound:
         """Take the next step and return the separated sound."""
         original = self._advance(step)
         # The crossfade part is separated twice, now and at the next step, and blended.
-        voice = self._estimate_voice()[self._output_start() :][: self._step + self._crossfade]
+        voice = self._estimate_voice(self._output_start(), self._step + self._crossfade)
         blended = voice[: self._step].copy()
         blended[: self._crossfade] = (
             self._fade_in * blended[: self._crossfade]
@@ -113,17 +124,28 @@ class DemucsVoiceRemover:
         start = self._output_start()
         return self._recent_sound[start : start + self._step].copy()
 
-    @torch.inference_mode()
-    def _estimate_voice(self) -> Samples:
+    def _estimate_voice(self, start: int, length: int) -> Samples:
+        """Return only the voice in the given part of the recent sound."""
         loudness = float(self._recent_sound.std())
         if loudness < SILENCE_LEVEL:
-            return np.zeros_like(self._recent_sound)
-        sound = torch.from_numpy(self._recent_sound.T / loudness).to(self._device)
-        with torch.autocast(self._device.type, torch.float16, self._device.type == "cuda"):
-            model_input = resample_frac(sound, SAMPLE_RATE, MODEL_SAMPLE_RATE)
-            voice = self._model(model_input[None])[0, self._voice_index]
-        voice = resample_frac(
-            voice.float(), MODEL_SAMPLE_RATE, SAMPLE_RATE, output_length=sound.shape[-1]
+            return np.zeros((length, CHANNELS), np.float32)
+        sound = resample_poly(self._recent_sound.T / loudness, MODEL_SAMPLES, OUR_SAMPLES, axis=1)
+        sound = np.ascontiguousarray(sound, np.float32)
+        voice_sound, voice_frequencies = self._session.run(
+            None, {"sound": sound[None], "frequencies": sound_to_frequencies(sound)[None]}
         )
-        result: Samples = (voice * loudness).cpu().numpy().T
+
+        # Work in whole groups of samples, so that both sample rates line up exactly.
+        first_group = start // OUR_SAMPLES - RATE_CONVERSION_MARGIN
+        last_group = min(
+            -(-(start + length) // OUR_SAMPLES) + RATE_CONVERSION_MARGIN,
+            len(self._recent_sound) // OUR_SAMPLES,
+        )
+        begin, end = first_group * MODEL_SAMPLES, last_group * MODEL_SAMPLES
+        voice = voice_sound[0][:, begin:end] + frequencies_to_sound(
+            voice_frequencies[0], begin, end
+        )
+        converted = resample_poly(voice, OUR_SAMPLES, MODEL_SAMPLES, axis=1)
+        offset = start - first_group * OUR_SAMPLES
+        result: Samples = (converted[:, offset : offset + length] * loudness).T.astype(np.float32)
         return result
