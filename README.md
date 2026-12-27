@@ -42,7 +42,12 @@ On a laptop with an RTX 3050, a line is typically spoken about a second after it
 
 ## Get started
 
-You need Windows 11, a reasonably fast graphics card, [Git](https://git-scm.com) and [uv](https://docs.astral.sh/uv/), which takes care of Python. There is no ready-made download, but building it takes only a few commands:
+You need Windows 11 and a reasonably fast graphics card. Download **AutoDub-Setup.exe** from the [latest release](https://github.com/GreatNerve/Auto-Dub/releases/latest) and run it. The file is not signed, so Windows may warn you: choose **More info**, then **Run anyway**.
+
+<details>
+<summary><b>Rather run it from the source code?</b></summary>
+
+You also need [Git](https://git-scm.com) and [uv](https://docs.astral.sh/uv/), which takes care of Python:
 
 ```
 git clone https://github.com/GreatNerve/Auto-Dub.git
@@ -53,6 +58,8 @@ uv run autodub
 ```
 
 The models are about 460 MB. One of them is converted on your PC the first time, which takes a few minutes and downloads some extra tools.
+
+</details>
 
 Then, with Auto-Dub open:
 
@@ -105,3 +112,7 @@ uv run ruff check src tests && uv run mypy # style and types
 | [src/autodub/ui](src/autodub/ui) | The window |
 | [benchmarks](benchmarks) | Repeatable speed and quality tests |
 | [docs/plans](docs/plans) | Design and measurements |
+
+## Licence
+
+[GPL 3.0](LICENSE): you may use, change and share Auto-Dub, as long as you share your changes under the same licence.

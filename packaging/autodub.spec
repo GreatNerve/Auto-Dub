@@ -1,6 +1,7 @@
 # PyInstaller recipe: turns the application into a folder that needs no Python.
 # Run it through ``packaging/build.py``.
 
+from importlib.metadata import distributions
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules
@@ -9,6 +10,7 @@ PROJECT = Path(SPECPATH).parent
 MODELS_NOT_NEEDED = {"htdemucs-955717e8.safetensors"}
 
 datas = [
+    (str(PROJECT / "LICENSE"), "."),
     (str(PROJECT / "models.toml"), "."),
     (str(PROJECT / "src/autodub/ui/assets"), "autodub/ui/assets"),
 ]
@@ -16,6 +18,13 @@ datas += [
     (str(model), "models")
     for model in (PROJECT / "models").iterdir()
     if model.name not in MODELS_NOT_NEEDED
+]
+# The licences of the included packages must be passed on with them.
+datas += [
+    (str(file.locate()), f"licences/{package.name}")
+    for package in distributions()
+    for file in package.files or []
+    if "dist-info" in str(file) and file.name.upper().startswith(("LICEN", "COPYING", "NOTICE"))
 ]
 binaries, hiddenimports = [], collect_submodules("winrt")
 for package in ("rapidocr", "kokoro_onnx", "espeakng_loader", "proctap", "windows_capture"):

@@ -1,6 +1,7 @@
 [project]
 name = "autodub"
 version = "1.0.0"
+license = "GPL-3.0-or-later"
 requires-python = ">=3.11,<3.12"
 dependencies = [
     "kaldi-native-fbank",
