@@ -113,6 +113,10 @@ uv run ruff check src tests && uv run mypy # style and types
 | [benchmarks](benchmarks) | Repeatable speed and quality tests |
 | [docs/plans](docs/plans) | Design and measurements |
 
+## Join in
+
+Do you also love shows that never come out in your language? You are welcome to help. [CONTRIBUTING.md](CONTRIBUTING.md) has just one request before you open a pull request: enjoy something with your own build for 30 minutes first.
+
 ## Licence
 
 [GPL 3.0](LICENSE): you may use, change and share Auto-Dub, as long as you share your changes under the same licence.
