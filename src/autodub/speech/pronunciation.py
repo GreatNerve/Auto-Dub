@@ -9,8 +9,8 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
-INDIAN, AMERICAN, BRITISH = "Indian", "American", "British"
-ACCENTS = (INDIAN, AMERICAN, BRITISH)
+AMERICAN, BRITISH = "American", "British"
+ACCENTS = (AMERICAN, BRITISH)
 
 SHORT_FORMS = {"vs.": "versus", "vs": "versus", "Dr.": "Doctor", "Mr.": "Mister", "Mrs.": "Missus"}
 # Exclamations that espeak would spell letter by letter.

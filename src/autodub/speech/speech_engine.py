@@ -13,9 +13,9 @@ from autodub.audio.sound import SAMPLE_RATE, Samples, milliseconds_to_samples
 from autodub.audio.tempo import change_tempo
 from autodub.processor_model import open_processor_model
 from autodub.speech.pronunciation import BRITISH, to_sounds
-from autodub.speech.voices import accent_of
+from autodub.speech.voices import VOICES, accent_of
 
-SPEAKING_THREADS = 5
+SPEAKING_THREADS = 6
 # The model cannot speak faster than this, so the finished speech is sped up instead.
 FASTEST_NATURAL_SPEED = 2.0
 SPEECH_LOUDNESS = 0.11
@@ -39,6 +39,10 @@ class KokoroSpeechEngine:
         """Load the model."""
         session = open_processor_model(str(model_path), SPEAKING_THREADS)
         self._model = Kokoro.from_session(session, str(voices_path))
+
+    def warm_up(self) -> None:
+        """Speak once so that the first real line is not slow."""
+        self.speak("Getting ready to speak.", VOICES[0], 1.0)
 
     def speak(self, text: str, voice: str, speed: float) -> Samples:
         """Return the text as mono sound, where speed 1.0 is normal."""

@@ -35,7 +35,7 @@ from autodub.sources import (
     list_sound_applications,
     list_video_windows,
 )
-from autodub.speech.pronunciation import AMERICAN, BRITISH, INDIAN
+from autodub.speech.pronunciation import AMERICAN, BRITISH
 from autodub.speech.voices import display_name, voices_of
 from autodub.subtitles.window_capture import WindowCapture, crop_to_area
 from autodub.ui.global_hotkey import GlobalHotkey
@@ -49,7 +49,7 @@ PERCENT = 100
 LOUDEST_PERCENT = 200
 EARLIEST_SPEECH_MS, LATEST_SPEECH_MS, SPEECH_SHIFT_STEP_MS = -1000, 1000, 50
 SLOWEST_SPEECH, FASTEST_SPEECH, SPEECH_SPEED_STEP = 0.5, 3.0, 0.25
-LANGUAGES = {INDIAN: "English (India)", AMERICAN: "English (US)", BRITISH: "English (UK)"}
+LANGUAGES = {AMERICAN: "English (US)", BRITISH: "English (UK)"}
 VOICE_SAMPLE_TEXT = "Hello! This is how I will sound."
 VOICE_SAMPLE_SPEED = 1.2
 

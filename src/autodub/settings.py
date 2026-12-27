@@ -49,9 +49,9 @@ class SpeechSettings:
     """Which voices speak and how fast."""
 
     voice_for_each_character: bool = True
-    accent: str = "Indian"
-    male_voice: str = "hm_arjun"
-    female_voice: str = "hf_asha"
+    accent: str = "American"
+    male_voice: str = "am_michael"
+    female_voice: str = "af_heart"
     # Follow the playback speed of the video. The manual speed is used when this is off.
     automatic_speed: bool = True
     manual_speed: float = 1.5
@@ -91,17 +91,8 @@ class Settings:
         except (OSError, ValueError):
             return settings
         if isinstance(saved, dict):
-            _forget_voices_without_accent(saved)
             _apply_saved_values(settings, saved)
         return settings
-
-
-def _forget_voices_without_accent(saved: dict[str, Any]) -> None:
-    """Drop voices saved before there was a choice of accent, which were never Indian."""
-    speech = saved.get("speech")
-    if isinstance(speech, dict) and "accent" not in speech:
-        speech.pop("male_voice", None)
-        speech.pop("female_voice", None)
 
 
 def _apply_saved_values(target: Any, saved: dict[str, Any]) -> None:  # noqa: ANN401

@@ -17,12 +17,3 @@ def test_damaged_or_wrong_settings_fall_back_to_defaults(tmp_path: Path) -> None
     assert Settings.load(path) == Settings()
     path.write_text('{"speech": {"manual_speed": "fast", "unknown": 1}, "mixer": 3}')
     assert Settings.load(path) == Settings()
-
-
-def test_voices_saved_before_there_were_accents_become_indian(tmp_path: Path) -> None:
-    path = tmp_path / "settings.json"
-    path.write_text('{"speech": {"female_voice": "af_heart", "manual_speed": 2.0}}')
-    speech = Settings.load(path).speech
-    assert (speech.accent, speech.female_voice, speech.manual_speed) == ("Indian", "hf_asha", 2.0)
-    path.write_text('{"speech": {"accent": "American", "female_voice": "af_bella"}}')
-    assert Settings.load(path).speech.female_voice == "af_bella"

@@ -1,7 +1,29 @@
 import numpy as np
+import pytest
 
 from autodub.audio.sound import SAMPLE_RATE
-from autodub.speech.speech_engine import _without_silent_ends
+from autodub.model_store import ModelStore
+from autodub.speech.speech_engine import KokoroSpeechEngine, _without_silent_ends
+
+LINE = "I didn't think you'd be this excited to come, Michinoku."
+
+
+@pytest.fixture(scope="module")
+def engine() -> KokoroSpeechEngine:
+    store = ModelStore()
+    return KokoroSpeechEngine(store.path("speech_model"), store.path("speech_voices"))
+
+
+@pytest.mark.parametrize("voice", ["af_heart", "bm_george"])
+def test_speaks_as_fast_as_asked(engine: KokoroSpeechEngine, voice: str) -> None:
+    normal, double, fastest = (len(engine.speak(LINE, voice, speed)) for speed in (1.0, 2.0, 2.6))
+    assert 2 < normal / SAMPLE_RATE < 5
+    assert 0.4 < double / normal < 0.7
+    assert 0.65 < fastest / double < 0.85
+
+
+def test_survives_a_line_without_words(engine: KokoroSpeechEngine) -> None:
+    engine.speak("...", "af_heart", 2.0)
 
 
 def test_cuts_silence_around_a_line_but_not_inside() -> None:

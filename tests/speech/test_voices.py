@@ -13,7 +13,7 @@ def test_every_accent_has_women_and_men(accent: str) -> None:
     assert {voice[1] for voice in men} == {"m"}
 
 
-def test_default_voices_are_the_best_indian_ones() -> None:
+def test_default_voices_are_the_best_ones() -> None:
     speech = SpeechSettings()
     assert speech.female_voice == voices_of(speech.accent, is_female=True)[0]
     assert speech.male_voice == voices_of(speech.accent, is_female=False)[0]
