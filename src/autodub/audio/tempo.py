@@ -15,6 +15,7 @@ def change_tempo(speech: Samples, factor: float) -> Samples:
 
     Short overlapping windows are moved closer together or further apart. Each is shifted a
     little to where it best continues the previous one, so that no clicks or echoes appear.
+    The first and last moments stay as they are, so that the result joins other sound smoothly.
     """
     window = milliseconds_to_samples(WINDOW_MS) // 2 * 2
     search = milliseconds_to_samples(SEARCH_MS)
@@ -22,17 +23,18 @@ def change_tempo(speech: Samples, factor: float) -> Samples:
     window_count = int((len(speech) - window - 2 * search) / (hop * factor))
     if factor == 1 or window_count < 2:  # noqa: PLR2004
         return speech
-    shape = np.hanning(window + 1)[:window].astype(np.float32)
-    output = np.zeros(window_count * hop + hop, np.float32)
+    fade_in = np.hanning(window + 1)[:hop].astype(np.float32)
+    parts = [speech[:hop]]
     position = 0
-    for index in range(window_count):
-        if index:
-            continuation = speech[position + hop : position + hop + window]
-            earliest = int(index * hop * factor)
-            region = speech[earliest : earliest + 2 * search + window]
-            if len(continuation) < window or len(region) < window:
-                break
-            match = np.correlate(region, continuation, "valid")
-            position = earliest + int(np.argmax(match))
-        output[index * hop : index * hop + window] += speech[position : position + window] * shape
-    return output
+    for index in range(1, window_count):
+        continuation = speech[position + hop : position + hop + window]
+        earliest = int(index * hop * factor)
+        region = speech[earliest : earliest + 2 * search + window]
+        if len(continuation) < window or len(region) < window:
+            break
+        match = np.correlate(region, continuation, "valid")
+        position = earliest + int(np.argmax(match))
+        begins = speech[position : position + hop]
+        parts.append(continuation[:hop] * (1 - fade_in) + begins * fade_in)
+    parts.append(speech[position + hop :])
+    return np.concatenate(parts)
