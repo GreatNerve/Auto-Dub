@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from pathlib import Path
 from typing import Protocol
@@ -29,7 +30,12 @@ RATE_CONVERSION_MARGIN = 32
 # that, quality drops sharply (arXiv 2609.35397).
 MODEL_LOOKAHEAD_MS = 93
 SILENCE_LEVEL = 1e-4
+# The model multiplies the average squared loudness by 65,504, the largest number it can hold.
+# At a loudness of 1 that overflows for about half of all sound, so it must stay well below.
+MODEL_LOUDNESS = 0.5
 WARM_UP_STEPS = 5
+
+logger = logging.getLogger(__name__)
 
 
 class VoiceRemover(Protocol):
@@ -126,10 +132,18 @@ class DemucsVoiceRemover:
 
     def _estimate_voice(self, start: int, length: int) -> Samples:
         """Return only the voice in the given part of the recent sound."""
-        loudness = float(self._recent_sound.std())
-        if loudness < SILENCE_LEVEL:
+        if float(self._recent_sound.std()) < SILENCE_LEVEL:
             return np.zeros((length, CHANNELS), np.float32)
-        sound = resample_poly(self._recent_sound.T / loudness, MODEL_SAMPLES, OUR_SAMPLES, axis=1)
+        voice = self._run_model(start, length)
+        if not np.isfinite(voice).all():
+            # Invalid numbers would silence everything, so the original is played instead.
+            logger.warning("The model gave no usable result for one step")
+            return np.zeros_like(voice)
+        return voice
+
+    def _run_model(self, start: int, length: int) -> Samples:
+        scale = float(self._recent_sound.std()) / MODEL_LOUDNESS
+        sound = resample_poly(self._recent_sound.T / scale, MODEL_SAMPLES, OUR_SAMPLES, axis=1)
         sound = np.ascontiguousarray(sound, np.float32)
         voice_sound, voice_frequencies = self._session.run(
             None, {"sound": sound[None], "frequencies": sound_to_frequencies(sound)[None]}
@@ -147,5 +161,5 @@ class DemucsVoiceRemover:
         )
         converted = resample_poly(voice, OUR_SAMPLES, MODEL_SAMPLES, axis=1)
         offset = start - first_group * OUR_SAMPLES
-        result: Samples = (converted[:, offset : offset + length] * loudness).T.astype(np.float32)
+        result: Samples = (converted[:, offset : offset + length] * scale).T.astype(np.float32)
         return result

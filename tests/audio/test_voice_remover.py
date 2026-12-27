@@ -33,3 +33,27 @@ def test_letting_sound_through_keeps_it_unchanged(remover: DemucsVoiceRemover) -
     rebuilt = np.concatenate([part.background for part in parts])
     delay = remover.lookahead_samples
     assert rebuilt[delay:] == pytest.approx(sound[: len(rebuilt) - delay])
+
+
+def test_no_pitch_overflows_the_model(remover: DemucsVoiceRemover) -> None:
+    remover.warm_up()
+    moments = np.arange(remover.step_samples) / SAMPLE_RATE
+    # Converting the rate makes 1000 Hz 0.1 % louder, which was once enough to overflow.
+    for pitch_hz in (200, 1000, 5000):
+        tone = 0.1 * np.sin(2 * np.pi * pitch_hz * moments)
+        separated = remover.separate(np.column_stack([tone, tone]).astype(np.float32))
+        assert np.isfinite(separated.voice).all()
+
+
+def test_sound_is_let_through_when_the_model_gives_no_usable_result(
+    remover: DemucsVoiceRemover, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    remover.warm_up()
+    step = np.full((remover.step_samples, 2), 0.1, np.float32)
+    step[::2] *= -1
+    monkeypatch.setattr(
+        remover, "_run_model", lambda _start, length: np.full((length, 2), np.nan, np.float32)
+    )
+    separated = [remover.separate(step) for _ in range(3)][-1]
+    assert np.abs(separated.background).max() == pytest.approx(0.1)
+    assert not separated.voice.any()
