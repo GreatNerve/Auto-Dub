@@ -1,0 +1,187 @@
+"""Connects the parts: subtitles are read, spoken, and mixed with the cleaned sound."""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from typing import Protocol
+
+from autodub.audio.engine import AudioEngineClient
+from autodub.audio.messages import (
+    ChangeMixer,
+    EngineFailed,
+    EngineReady,
+    EngineStatus,
+    PlaySpeech,
+    SetBypass,
+    StartDubbing,
+    StopDubbing,
+    VoicePitch,
+)
+from autodub.audio.sound import Samples
+from autodub.model_store import ModelStore
+from autodub.settings import Settings
+from autodub.speech.narrator import Narrator
+from autodub.speech.pace import SpeechPace
+from autodub.speech.speech_engine import KokoroSpeechEngine
+from autodub.speech.voice_chooser import VoiceChooser
+from autodub.subtitles.subtitle_watcher import SubtitleWatcher
+from autodub.subtitles.text_reader import RapidOcrTextReader
+from autodub.subtitles.window_capture import WindowCapture, is_black
+
+LONGEST_LOADING_SECONDS = 120
+EVENT_WAIT_SECONDS = 0.2
+BLACK_PICTURE_WARNING_SECONDS = 4
+CLOSING_SECONDS = 5
+
+logger = logging.getLogger(__name__)
+
+
+class PipelineError(Exception):
+    """The pipeline could not start."""
+
+
+class PipelineListener(Protocol):
+    """Receives news from the pipeline. Called from background threads."""
+
+    def line_found(self, line: str) -> None:
+        """Handle a subtitle line that is about to be spoken."""
+
+    def status_changed(self, status: EngineStatus) -> None:
+        """Handle new live measurements."""
+
+    def problem_found(self, message: str) -> None:
+        """Handle a problem the user should know about."""
+
+
+class DubbingPipeline:
+    """Runs all parts and starts or stops dubbing."""
+
+    def __init__(self, settings: Settings, listener: PipelineListener) -> None:
+        """Remember the settings. Call ``load`` before anything else."""
+        self._settings = settings
+        self._listener = listener
+        self._closing = threading.Event()
+        self._stop_watching = threading.Event()
+        self._watching: threading.Thread | None = None
+
+    def load(self) -> None:
+        """Load all models. Takes several seconds, so call it from a background thread."""
+        store = ModelStore()
+        self._audio = AudioEngineClient(store.path("voice_remover"), self._settings)
+        speech_engine = KokoroSpeechEngine(store.path("speech_model"), store.path("speech_voices"))
+        speech_engine.warm_up()
+        self.speech_engine = speech_engine
+        self._reader = RapidOcrTextReader()
+        self._reader.warm_up()
+        self._chooser = VoiceChooser(self._settings.voice_choice, self._settings.speech)
+        self._pace = SpeechPace(self._settings.speech)
+        self._narrator = Narrator(
+            speech_engine, self._chooser, self._pace, self._settings.speech, self._play
+        )
+        self._wait_for_audio_engine()
+        threading.Thread(target=self._handle_audio_events, name="events", daemon=True).start()
+
+    def start(self, window: WindowCapture, player_process_id: int) -> None:
+        """Start dubbing a window whose sound comes from the given process."""
+        self.stop()
+        self._stop_watching.clear()
+        self._pace.forget()
+        self._audio.send(StartDubbing(player_process_id))
+        self._watching = threading.Thread(
+            target=self._watch_subtitles, args=(window,), name="subtitles", daemon=True
+        )
+        self._watching.start()
+
+    def stop(self) -> None:
+        """Stop dubbing and give the player its own sound back."""
+        if self._watching is None:
+            return
+        self._stop_watching.set()
+        self._watching.join()
+        self._watching = None
+        self._narrator.forget_waiting_lines()
+        self._audio.send(StopDubbing())
+
+    @property
+    def speech_start_delay_ms(self) -> float:
+        """How long after its subtitle the last line was spoken."""
+        return self._narrator.last_start_delay_ms
+
+    def set_bypass(self, bypass: bool) -> None:
+        """Play the untouched original without dubbing, or go back to dubbing."""
+        self._audio.send(SetBypass(bypass))
+        self._narrator.forget_waiting_lines()
+
+    def mixer_settings_changed(self) -> None:
+        """Pass changed loudness levels on to the audio process."""
+        self._audio.send(ChangeMixer(self._settings.mixer))
+
+    def close(self) -> None:
+        """Stop everything."""
+        self._closing.set()
+        if hasattr(self, "_narrator"):
+            self.stop()
+            self._narrator.close()
+        if hasattr(self, "_audio"):
+            self._audio.close(CLOSING_SECONDS)
+
+    def _play(self, speech: Samples) -> None:
+        self._audio.send(PlaySpeech(speech))
+
+    def _wait_for_audio_engine(self) -> None:
+        deadline = time.monotonic() + LONGEST_LOADING_SECONDS
+        while time.monotonic() < deadline and self._audio.is_running:
+            match self._audio.next_event(EVENT_WAIT_SECONDS):
+                case EngineReady(uses_graphics_card=False):
+                    self._listener.problem_found(
+                        "No NVIDIA graphics card found, so removing voices will be too slow."
+                    )
+                    return
+                case EngineReady():
+                    return
+                case EngineFailed(message=message):
+                    raise PipelineError(message)
+        raise PipelineError("The audio process did not start.")
+
+    def _handle_audio_events(self) -> None:
+        while not self._closing.is_set():
+            match self._audio.next_event(EVENT_WAIT_SECONDS):
+                case VoicePitch(heard_at=heard_at, pitch_hz=float(pitch_hz)):
+                    self._chooser.hear(heard_at, pitch_hz)
+                case EngineStatus() as status:
+                    self._listener.status_changed(status)
+                case EngineFailed(message=message):
+                    self._listener.problem_found(message)
+
+    def _watch_subtitles(self, window: WindowCapture) -> None:
+        watcher = SubtitleWatcher(self._reader, self._settings.subtitles)
+        interval = 1 / self._settings.subtitles.checks_per_second
+        black_since: float | None = None
+        while not self._stop_watching.wait(interval):
+            if window.window_was_closed:
+                self._listener.problem_found("The video window was closed.")
+                return
+            picture = window.newest_picture()
+            if picture is None:
+                continue
+            if is_black(picture):
+                black_since = black_since or time.monotonic()
+                if time.monotonic() - black_since > BLACK_PICTURE_WARNING_SECONDS:
+                    self._listener.problem_found(
+                        "The video looks completely black. It may be copy-protected, "
+                        "in which case its subtitles cannot be read."
+                    )
+                    black_since = float("inf")
+                continue
+            black_since = None
+            try:
+                change = watcher.look(picture)
+                if change.finished is not None:
+                    self._pace.learn(change.finished.text, change.finished.visible_seconds)
+                for line in change.new_lines:
+                    self._listener.line_found(line.text)
+                    self._narrator.say(line)
+            except Exception:
+                logger.exception("Could not read the subtitles")

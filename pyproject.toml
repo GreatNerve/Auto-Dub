@@ -3,14 +3,26 @@ name = "autodub"
 version = "0.1.0"
 requires-python = ">=3.11,<3.12"
 dependencies = [
+    "demucs>=4.1",
+    "kokoro-onnx>=0.7",
     "numpy",
-    "scipy",
-    "soundfile",
-    "sounddevice",
-    "proc-tap",
+    "onnxruntime",
+    "opencv-python",
+    "proc-tap>=1.1",
+    "psutil",
     "pycaw",
-    "windows-capture",
+    "pyside6-essentials",
+    "rapidocr>=3.10",
+    "safetensors",
+    "scipy",
+    "sounddevice",
+    "soundfile",
+    "torch==2.14.1",
+    "windows-capture>=2.0",
 ]
+
+[project.gui-scripts]
+autodub = "autodub.app:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -21,6 +33,19 @@ packages = ["src/autodub"]
 
 [dependency-groups]
 dev = ["mypy", "pytest", "ruff"]
+
+[tool.uv]
+environments = ["sys_platform == 'win32'"]
+# windows-capture needs opencv-python; the headless copy that rapidocr asks for would clash with it.
+override-dependencies = ["opencv-python-headless ; sys_platform == 'never'"]
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu126" }
 
 [tool.ruff]
 line-length = 100
@@ -35,11 +60,18 @@ select = ["E", "F", "I", "N", "D", "ANN", "PTH", "PLR2004"]
 convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["D", "PLR2004"]
+"tests/**" = ["D", "PLR2004", "N803", "N815"]
 
 [tool.mypy]
 files = ["src"]
 strict = true
+untyped_calls_exclude = ["comtypes"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "--import-mode=importlib"
+
+[[tool.mypy.overrides]]
+module = ["comtypes.*", "demucs.*", "julius.*", "kokoro_onnx.*", "onnxruntime.*", "proctap.*", "psutil.*", "pycaw.*", "rapidocr.*", "scipy.*", "sounddevice.*", "windows_capture.*"]
+ignore_missing_imports = true
+follow_untyped_imports = false

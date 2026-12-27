@@ -1,0 +1,172 @@
+"""Blends background, original voice and English speech into the sound you hear."""
+
+from __future__ import annotations
+
+import threading
+from collections import deque
+
+import numpy as np
+
+from autodub.audio.sound import (
+    CHANNELS,
+    Samples,
+    SeparatedSound,
+    milliseconds_to_samples,
+    samples_to_milliseconds,
+)
+from autodub.settings import MixerSettings
+
+SPLICE_MS = 5
+MOST_EXTRA_DELAY_MS = 80
+
+
+class SoundBuffer:
+    """First-in, first-out store of sound."""
+
+    def __init__(self, channels: int) -> None:
+        """Create an empty buffer."""
+        self._channels = channels
+        self._blocks: deque[Samples] = deque()
+        self.available = 0
+
+    def push(self, block: Samples) -> None:
+        """Add sound at the end."""
+        if len(block):
+            self._blocks.append(block)
+            self.available += len(block)
+
+    def pull(self, sample_count: int) -> Samples:
+        """Remove and return up to ``sample_count`` samples from the front."""
+        parts, needed = [], sample_count
+        while needed and self._blocks:
+            block = self._blocks.popleft()
+            if len(block) > needed:
+                self._blocks.appendleft(block[needed:])
+                block = block[:needed]
+            parts.append(block)
+            needed -= len(block)
+        self.available -= sample_count - needed
+        return np.concatenate(parts) if parts else np.zeros((0, self._channels), np.float32)
+
+    def skip(self, sample_count: int) -> None:
+        """Remove sound from the front, blending over the cut so it does not click."""
+        splice = min(milliseconds_to_samples(SPLICE_MS), sample_count)
+        if splice <= 0 or self.available < sample_count + splice:
+            return
+        before = self.pull(splice)
+        self.pull(sample_count - splice)
+        after = self.pull(splice)
+        fade = np.linspace(0, 1, splice, dtype=np.float32)[:, None]
+        self._blocks.appendleft(before * (1 - fade) + after * fade)
+        self.available += splice
+
+    def clear(self) -> None:
+        """Remove everything."""
+        self._blocks.clear()
+        self.available = 0
+
+
+class Mixer:
+    """Combines the sound sources; one thread adds sound while another plays it."""
+
+    def __init__(self, settings: MixerSettings, step_samples: int) -> None:
+        """Create a mixer for original sound that arrives ``step_samples`` at a time."""
+        self._settings = settings
+        self._step_samples = step_samples
+        self._lock = threading.Lock()
+        # Columns: background left and right, then original voice left and right.
+        self._original = SoundBuffer(2 * CHANNELS)
+        self._speech = SoundBuffer(1)
+        self._levels = self._wanted_levels(bypass=False)
+        self._bypass = False
+        self._playing = False
+        self.dropouts = 0
+
+    def add_original(self, sound: SeparatedSound) -> None:
+        """Queue the next step of separated original sound."""
+        with self._lock:
+            safety = self._safety_samples()
+            if not self._playing:
+                # A little silence first absorbs steps that arrive late.
+                self._original.push(np.zeros((safety, 2 * CHANNELS), np.float32))
+                self._playing = True
+            self._original.push(np.hstack([sound.background, sound.voice]))
+            most = self._step_samples + safety + milliseconds_to_samples(MOST_EXTRA_DELAY_MS)
+            if self._original.available > most:
+                self._original.skip(self._original.available - self._step_samples - safety)
+
+    def add_speech(self, speech: Samples) -> None:
+        """Queue English speech, played after any speech still waiting."""
+        with self._lock:
+            if self._bypass:
+                return
+            if not self._speech.available:
+                later = milliseconds_to_samples(max(0, self._settings.speech_shift_ms))
+                self._speech.push(np.zeros((later, 1), np.float32))
+            self._speech.push(speech.reshape(-1, 1))
+
+    def change_settings(self, settings: MixerSettings) -> None:
+        """Use new levels and timing."""
+        with self._lock:
+            safety_before = self._safety_samples()
+            self._settings = settings
+            extra = self._safety_samples() - safety_before
+            if self._playing and extra > 0:
+                self._original.push(np.zeros((extra, 2 * CHANNELS), np.float32))
+
+    def set_bypass(self, bypass: bool) -> None:
+        """Play the untouched original without dubbing, or go back to dubbing."""
+        with self._lock:
+            self._bypass = bypass
+            self._speech.clear()
+
+    def clear(self) -> None:
+        """Forget all waiting sound."""
+        with self._lock:
+            self._original.clear()
+            self._speech.clear()
+            self._playing = False
+
+    @property
+    def waiting_ms(self) -> float:
+        """How much original sound waits to be played."""
+        return samples_to_milliseconds(self._original.available)
+
+    def render(self, sample_count: int) -> Samples:
+        """Return the next stereo sound for the speakers."""
+        with self._lock:
+            original = self._original.pull(sample_count)
+            speech = self._speech.pull(sample_count)
+            wanted_levels = self._wanted_levels(self._bypass)
+            if self._playing and len(original) < sample_count:
+                self._playing = False
+                self.dropouts += 1
+        # Levels glide to their new value so that changes do not click.
+        glide = np.linspace(0, 1, sample_count, dtype=np.float32)[:, None]
+        levels = self._levels + (wanted_levels - self._levels) * glide
+        self._levels = wanted_levels
+
+        output = np.zeros((sample_count, CHANNELS), np.float32)
+        output[: len(original)] += original[:, :CHANNELS] * levels[: len(original), :1]
+        output[: len(original)] += original[:, CHANNELS:] * levels[: len(original), 1:2]
+        output[: len(speech)] += speech * levels[: len(speech), 2:3]
+        limited: Samples = np.clip(output, -1, 1)
+        return limited
+
+    def _safety_samples(self) -> int:
+        """How much original sound is kept waiting, including any wait for the speech."""
+        wait_for_speech = max(0, -self._settings.speech_shift_ms)
+        return milliseconds_to_samples(self._settings.safety_buffer_ms + wait_for_speech)
+
+    def _wanted_levels(self, bypass: bool) -> Samples:
+        """Return the levels of background, original voice and speech."""
+        if bypass:
+            return np.array([1, 1, 0], np.float32)
+        return np.array(
+            [
+                self._settings.background_level,
+                self._settings.original_voice_level,
+                self._settings.dub_level,
+            ],
+            np.float32,
+        )

@@ -1,0 +1,22 @@
+# Every model file the app uses. The app refuses a file whose checksum does not match.
+
+[voice_remover]
+file = "htdemucs-955717e8.safetensors"
+version = "HT-Demucs v4 (955717e8)"
+source = "https://huggingface.co/adefossez/HTDemucs/resolve/main/955717e8.safetensors"
+licence = "MIT"
+sha256 = "d9fa14133cfcc034a6758923bb3a8ca9f8dfd0b582134643bbf83f72c17576dd"
+
+[speech_model]
+file = "kokoro-v1.0.onnx"
+version = "Kokoro-82M v1.0"
+source = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/kokoro-v1.0.onnx"
+licence = "Apache-2.0"
+sha256 = "beb0d1848dee9a49da392cc3df26958d46cfa35d321edf434f52949153f0df3a"
+
+[speech_voices]
+file = "voices-v1.0.bin"
+version = "Kokoro-82M v1.0 voices"
+source = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/voices-v1.0.bin"
+licence = "Apache-2.0"
+sha256 = "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d"

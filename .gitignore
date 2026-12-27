@@ -6,3 +6,4 @@ spikes/out/
 dist/
 build/
 *.egg-info/
+benchmarks/results/
