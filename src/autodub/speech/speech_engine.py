@@ -7,7 +7,7 @@ from typing import Protocol
 
 import numpy as np
 from kokoro_onnx import Kokoro
-from scipy.signal import resample_poly
+from scipy.signal import butter, resample_poly, sosfilt
 
 from autodub.audio.sound import SAMPLE_RATE, Samples, milliseconds_to_samples
 from autodub.audio.tempo import change_tempo
@@ -23,6 +23,13 @@ LOUDEST_SAMPLE = 0.95
 # Quieter than this share of the usual loudness, speech has not begun yet or is over.
 SILENT_SHARE = 0.06
 KEPT_SILENCE_MS = 10
+# The voices sound duller than film voices: 3 to 10 dB less above 1,000 Hz than the actors in a
+# real episode. Without this they seem to be behind a curtain while the music is not.
+MUFFLED_ABOVE_HZ = 1500
+ADDED_CLARITY = 0.7
+RUMBLE_BELOW_HZ = 80
+_CLEAR_PART = butter(1, MUFFLED_ABOVE_HZ, "high", fs=SAMPLE_RATE, output="sos")
+_WITHOUT_RUMBLE = butter(2, RUMBLE_BELOW_HZ, "high", fs=SAMPLE_RATE, output="sos")
 
 
 class SpeechEngine(Protocol):
@@ -55,8 +62,15 @@ class KokoroSpeechEngine:
 
 
 def finish_speech(speech: Samples) -> Samples:
-    """Give a freshly spoken line the usual loudness and cut the silence around it."""
-    return _without_silent_ends(_even_loudness(speech))
+    """Give a freshly spoken line a clear tone and usual loudness, without silence around it."""
+    return _without_silent_ends(_even_loudness(_clear_tone(speech)))
+
+
+def _clear_tone(speech: Samples) -> Samples:
+    """Bring out the high tones, which make words clear."""
+    clear = speech + ADDED_CLARITY * sosfilt(_CLEAR_PART, speech)
+    without_rumble: Samples = sosfilt(_WITHOUT_RUMBLE, clear).astype(np.float32)
+    return without_rumble
 
 
 def _without_silent_ends(speech: Samples) -> Samples:

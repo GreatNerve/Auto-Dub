@@ -3,7 +3,11 @@ import pytest
 
 from autodub.audio.sound import SAMPLE_RATE
 from autodub.model_store import ModelStore
-from autodub.speech.speech_engine import KokoroSpeechEngine, _without_silent_ends
+from autodub.speech.speech_engine import (
+    KokoroSpeechEngine,
+    _clear_tone,
+    _without_silent_ends,
+)
 
 LINE = "I didn't think you'd be this excited to come, Michinoku."
 
@@ -32,3 +36,14 @@ def test_cuts_silence_around_a_line_but_not_inside() -> None:
     line = _without_silent_ends(np.concatenate([silence, word, silence, word, silence]))
     assert 0.4 <= len(line) / SAMPLE_RATE < 0.43
     assert len(_without_silent_ends(silence)) == len(silence)
+
+
+def level_after_clear_tone(hertz: float) -> float:
+    tone = np.sin(2 * np.pi * hertz * np.arange(SAMPLE_RATE) / SAMPLE_RATE).astype(np.float32)
+    return float(np.abs(_clear_tone(tone)[SAMPLE_RATE // 2 :]).max())
+
+
+def test_high_tones_become_clearer_without_becoming_sharp() -> None:
+    assert level_after_clear_tone(300) == pytest.approx(1, abs=0.1)
+    assert 1.4 < level_after_clear_tone(4000) < 1.9
+    assert level_after_clear_tone(30) < 0.3
