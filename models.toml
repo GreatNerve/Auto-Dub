@@ -21,6 +21,20 @@ source = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-fi
 licence = "Apache-2.0"
 sha256 = "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d"
 
+[indian_speech_model]
+file = "en_US-l2arctic-medium.onnx"
+version = "Piper 1.5 voices, L2-ARCTIC medium"
+source = "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/l2arctic/medium/en_US-l2arctic-medium.onnx"
+licence = "CC-BY-NC-4.0"  # Not for commercial use
+sha256 = "b4151211fd27529fd433618f907c84a63cb22694dc3512b1b8f50a1205dc1bd3"
+
+[indian_speech_description]
+file = "en_US-l2arctic-medium.onnx.json"
+version = "Piper 1.5 voices, L2-ARCTIC medium"
+source = "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/l2arctic/medium/en_US-l2arctic-medium.onnx.json"
+licence = "CC-BY-NC-4.0"  # Not for commercial use
+sha256 = "b2be56151b1a3c6252436a92479a579432d78f85561e04df7d9d91540f6dd2c6"
+
 [speaker_model]
 file = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
 version = "3D-Speaker CAM++ zh-en advanced"

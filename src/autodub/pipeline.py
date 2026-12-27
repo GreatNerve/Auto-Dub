@@ -25,9 +25,9 @@ from autodub.audio.sound import Samples
 from autodub.model_store import ModelStore
 from autodub.playback_speed import PlaybackSpeedReader
 from autodub.settings import Settings
+from autodub.speech.english_speech import EnglishSpeechEngine
 from autodub.speech.narrator import Narrator
 from autodub.speech.pace import SpeechPace
-from autodub.speech.speech_engine import KokoroSpeechEngine
 from autodub.speech.voice_director import VoiceDirector
 from autodub.speech.voice_gender import CedGenderListener
 from autodub.speech.voiceprint import SpeakerModelVoiceprintMaker
@@ -77,7 +77,7 @@ class DubbingPipeline:
         """Load all models. Takes several seconds, so call it from a background thread."""
         store = ModelStore()
         self._audio = AudioEngineClient(store.path("voice_remover"), self._settings)
-        speech_engine = KokoroSpeechEngine(store.path("speech_model"), store.path("speech_voices"))
+        speech_engine = EnglishSpeechEngine(store)
         speech_engine.warm_up()
         self.speech_engine = speech_engine
         self._reader = RapidOcrTextReader()

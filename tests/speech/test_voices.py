@@ -2,7 +2,7 @@ import pytest
 
 from autodub.settings import SpeechSettings
 from autodub.speech.pronunciation import ACCENTS
-from autodub.speech.voices import MIXED_VOICES, VOICES, display_name, voices_of
+from autodub.speech.voices import VOICES, display_name, voices_of
 
 
 @pytest.mark.parametrize("accent", ACCENTS)
@@ -19,6 +19,5 @@ def test_default_voices_are_the_best_indian_ones() -> None:
     assert speech.male_voice == voices_of(speech.accent, is_female=False)[0]
 
 
-def test_voices_are_whole_and_have_different_names() -> None:
-    assert all(sum(parts.values()) == pytest.approx(1) for parts in MIXED_VOICES.values())
+def test_voices_have_different_names() -> None:
     assert len({display_name(voice) for voice in VOICES}) == len(VOICES)

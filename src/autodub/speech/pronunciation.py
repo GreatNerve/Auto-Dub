@@ -1,7 +1,7 @@
-"""Decides how English words are pronounced, so that speech has the wanted accent.
+"""Turns subtitles into the sounds of the words to speak.
 
-Subtitles are first tidied into words that can be read aloud. The espeak library then writes them
-in sounds, and for Indian English some of those sounds are swapped for the ones used in India.
+They are first tidied into words that can be read aloud. The espeak library then writes these in
+sounds, except for Japanese names, which it would read like English words.
 """
 
 from __future__ import annotations
@@ -44,18 +44,6 @@ JAPANESE_NAME = re.compile(
     rf"|(?<=[a-z,] )(?=[A-Z])(?i:(?:{JAPANESE_SYLLABLE}){{3,}})\b)"
 )
 
-# Sounds of American English and what they become in India, applied from first to last.
-# Curled-back t and d and a tapped r are left out: at double speed they were understood worse.
-INDIAN_SOUNDS = (
-    ("ɾ", "t"),  # "better" has a real t
-    ("ᵻ", "ɪ"),
-    ("ɚ", "əɹ"),  # every written r is heard
-    ("ɜː(?!ɹ)", "ɜːɹ"),
-    ("ɹɹ", "ɹ"),
-    ("eɪ", "eː"),  # "day" and "go" have one steady vowel
-    ("oʊ", "oː"),
-)
-
 
 def readable(text: str) -> str:
     """Return subtitle text with everything that would be read out wrongly put into words."""
@@ -75,7 +63,7 @@ def readable(text: str) -> str:
     return " ".join(_readable_word(word) for word in text.strip(" ,").split())
 
 
-def to_sounds(text: str, accent: str, spell: Callable[[str], str]) -> str:
+def to_sounds(text: str, spell: Callable[[str], str]) -> str:
     """Return the sounds of a text. ``spell`` turns ordinary English words into sounds."""
     parts = JAPANESE_NAME.split(readable(text))
     # Every second part is a name.
@@ -84,15 +72,7 @@ def to_sounds(text: str, accent: str, spell: Callable[[str], str]) -> str:
         for index, part in enumerate(parts)
         if part.strip()
     )
-    sounds = re.sub(r" (?=[.,!?;:])", "", sounds)
-    return with_indian_sounds(sounds) if accent == INDIAN else sounds
-
-
-def with_indian_sounds(sounds: str) -> str:
-    """Return American English sounds as they are spoken in India."""
-    for sound, indian_sound in INDIAN_SOUNDS:
-        sounds = re.sub(sound, indian_sound, sounds)
-    return sounds
+    return re.sub(r" (?=[.,!?;:])", "", sounds)
 
 
 def _name_sounds(name: str) -> str:

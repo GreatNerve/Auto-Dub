@@ -27,7 +27,7 @@ You found a great show, but it only has subtitles. Reading them means looking aw
   <img src="docs/images/how-it-works.svg" alt="The picture becomes English speech, the sound loses its voices, and both are mixed" width="100%">
 </p>
 
-Four small, specialised models work together, all on your own computer:
+Small, specialised models work together, all on your own computer:
 
 | Job | Model | Licence |
 |---|---|---|
@@ -35,7 +35,8 @@ Four small, specialised models work together, all on your own computer:
 | Reading the subtitles | [PP-OCR](https://github.com/PaddlePaddle/PaddleOCR) through [RapidOCR](https://github.com/RapidAI/RapidOCR) | Apache 2.0 |
 | Recognising who speaks | [CAM++ and ERes2NetV2](https://github.com/modelscope/3D-Speaker) | Apache 2.0 |
 | Telling women from men | [CED](https://github.com/RicherMans/CED) | Apache 2.0 |
-| Speaking English | [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) | Apache 2.0 |
+| Speaking Indian English | [Piper](https://huggingface.co/rhasspy/piper-voices) with voices from [L2-ARCTIC](https://psi.engr.tamu.edu/l2-arctic-corpus/) | CC BY-NC 4.0, not for commercial use |
+| Speaking American and British English | [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) | Apache 2.0 |
 
 On a laptop with an RTX 3050, a line is typically spoken about a second after its subtitle appears. Music and effects run about half a second behind the picture.
 
