@@ -346,11 +346,16 @@ class MainWindow(QMainWindow):
         if not self._is_dubbing:
             return
         self._measurements.setText(
+            f"Playing on {status.output_device or 'no device'}\n"
             f"Sound delay {status.total_delay_ms:.0f} ms   "
             f"Speech starts after {self._pipeline.speech_start_delay_ms:.0f} ms   "
             f"Voice removal {status.separation_ms:.0f} ms   "
             f"Late steps {status.late_steps}   Dropouts {status.dropouts}"
         )
+        if status.player_is_paused:
+            self._message.setText("The video is paused.")
+        elif not self._is_bypassed:
+            self._message.setText("Dubbing.")
         if not status.player_has_sound:
             self._message.setText("The chosen application is not playing any sound yet.")
 

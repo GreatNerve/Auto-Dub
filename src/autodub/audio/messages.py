@@ -69,6 +69,8 @@ class EngineStatus:
     """Live measurements, sent about once per second."""
 
     player_has_sound: bool
+    player_is_paused: bool
+    output_device: str
     total_delay_ms: float
     separation_ms: float
     late_steps: int

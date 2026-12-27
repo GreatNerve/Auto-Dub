@@ -80,6 +80,7 @@ class Mixer:
         self._levels = self._wanted_levels(bypass=False)
         self._bypass = False
         self._playing = False
+        self._speech_is_held = False
         self.dropouts = 0
 
     def add_original(self, sound: SeparatedSound) -> None:
@@ -120,12 +121,17 @@ class Mixer:
             self._bypass = bypass
             self._speech.clear()
 
+    def hold_speech(self, hold: bool) -> None:
+        """Stop speech where it is while the video is paused, or let it continue."""
+        self._speech_is_held = hold
+
     def clear(self) -> None:
         """Forget all waiting sound."""
         with self._lock:
             self._original.clear()
             self._speech.clear()
             self._playing = False
+            self._speech_is_held = False
 
     @property
     def waiting_ms(self) -> float:
@@ -136,7 +142,7 @@ class Mixer:
         """Return the next stereo sound for the speakers."""
         with self._lock:
             original = self._original.pull(sample_count)
-            speech = self._speech.pull(sample_count)
+            speech = self._speech.pull(0 if self._speech_is_held else sample_count)
             wanted_levels = self._wanted_levels(self._bypass)
             if self._playing and len(original) < sample_count:
                 self._playing = False

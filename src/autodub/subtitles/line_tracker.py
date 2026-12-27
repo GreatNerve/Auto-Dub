@@ -12,12 +12,13 @@ MUSIC_LINE = re.compile(r"[♪♫♬]")
 SPEAKER_LABEL = re.compile(r"^\s*[A-Z][A-Z0-9 .'-]{1,24}:\s*")
 SPEAKER_DASH = re.compile(r"^\s*[-–—]\s*")
 SPACES = re.compile(r"\s+")
+PLAYER_CLOCK = re.compile(r"^[\d:/\s.]*\d:\d\d[\d:/\s.]*$")
 ANY_LETTER_OR_DIGIT = re.compile(r"[^\W_]")
 
 
 def clean_line(line: str) -> str:
-    """Remove everything that is not spoken, such as sound notes and speaker names."""
-    if MUSIC_LINE.search(line):
+    """Remove what is not spoken, such as sound notes, speaker names and the player's clock."""
+    if MUSIC_LINE.search(line) or PLAYER_CLOCK.match(line):
         return ""
     spoken = SPACES.sub(" ", SPEAKER_LABEL.sub("", SOUND_NOTE.sub(" ", line))).strip()
     return spoken if ANY_LETTER_OR_DIGIT.search(spoken) else ""

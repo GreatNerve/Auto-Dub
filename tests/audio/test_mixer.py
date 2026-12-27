@@ -92,3 +92,13 @@ def test_original_can_wait_for_the_speech_while_playing() -> None:
     mixer.change_settings(MixerSettings())
     mixer.add_original(step_of_sound(0.2, 0))
     assert mixer.waiting_ms < before + 300
+
+
+def test_speech_waits_while_the_video_is_paused() -> None:
+    mixer = Mixer(MixerSettings(), STEP)
+    mixer.add_speech(np.full(1000, 0.3, np.float32))
+    assert mixer.render(400) == pytest.approx(0.3)
+    mixer.hold_speech(True)
+    assert mixer.render(5000) == pytest.approx(0)
+    mixer.hold_speech(False)
+    assert mixer.render(600) == pytest.approx(0.3)

@@ -12,6 +12,9 @@ from autodub.subtitles.line_tracker import LineTracker, clean_line
         ("TANAKA: Wait for me!", "Wait for me!"),
         ("The time is 10:30.", "The time is 10:30."),
         ("...", ""),
+        ("0:01:48 / 0:23:40", ""),
+        ("1:48", ""),
+        ("3... 2... 1...", "3... 2... 1..."),
         ("I  think   so.", "I think so."),
     ],
 )

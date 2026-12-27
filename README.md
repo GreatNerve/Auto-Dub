@@ -11,6 +11,8 @@ A Windows app that reads on-screen anime subtitles aloud in English and removes 
 
 `Ctrl+Alt+B` plays the untouched original, for example during songs. All tabs of a browser are dubbed together, so close other tabs that play sound.
 
+Keep at least part of the video visible: browsers stop drawing a window that is completely covered.
+
 If the player is ever left silent, start Auto-Dub again: it restores the volume. Logs are in `%APPDATA%\AutoDub`.
 
 ## Development

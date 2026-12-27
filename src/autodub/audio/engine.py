@@ -7,6 +7,7 @@ import multiprocessing
 import queue
 import threading
 import time
+from _ctypes import COMError
 from multiprocessing.queues import Queue
 from pathlib import Path
 
@@ -16,6 +17,7 @@ import sounddevice
 import torch
 from comtypes import CoInitialize, CoUninitialize
 
+from autodub.audio.loudness import VoiceLoudness
 from autodub.audio.messages import (
     ChangeMixer,
     Command,
@@ -38,14 +40,18 @@ from autodub.audio.sound import (
     CHANNELS,
     SAMPLE_RATE,
     Samples,
+    milliseconds_to_samples,
     samples_to_milliseconds,
 )
+from autodub.audio.speakers import FollowingSpeakers
 from autodub.audio.voice_remover import DemucsVoiceRemover, VoiceRemover
 from autodub.log_file import log_to_file
 from autodub.settings import Settings
 
-SPEAKER_BUFFER_SECONDS = 0.03
-HIDE_CHECK_SECONDS = 0.25
+DEVICE_CHECK_SECONDS = 0.25
+LONGEST_DEVICE_START_SECONDS = 5
+SILENCE_WHEN_PAUSED_MS = 250
+PAUSED_LEVEL = 3e-5
 SETTLE_AFTER_HIDING_SECONDS = 0.1
 STATUS_SECONDS = 1.0
 IDLE_WAIT_SECONDS = 0.003
@@ -65,18 +71,13 @@ class DubbingSession:
         self._mixer = mixer
         self._volume = PlayerVolume(player_process_id, VolumeRecord())
         self._capture = PlayerCapture(player_process_id)
-        self._speakers = sounddevice.OutputStream(
-            samplerate=SAMPLE_RATE,
-            channels=CHANNELS,
-            dtype="float32",
-            latency=SPEAKER_BUFFER_SECONDS,
-            device=_default_wasapi_speakers(),
-            extra_settings=sounddevice.WasapiSettings(auto_convert=True),
-            callback=self._fill_speakers,
-        )
+        self._speakers = FollowingSpeakers(mixer.render)
+        self._voice_loudness = VoiceLoudness()
         self._recorded = np.zeros((0, CHANNELS), np.float32)
+        self._silent_samples = 0
+        self._devices_ready = threading.Event()
         self._stopping = threading.Event()
-        self._hider = threading.Thread(target=self._keep_hidden, daemon=True)
+        self._devices = threading.Thread(target=self._look_after_devices, daemon=True)
         self._player_has_sound = False
         self._separation_ms = 0.0
         self._late_steps = 0
@@ -84,21 +85,20 @@ class DubbingSession:
     def start(self) -> None:
         """Hide the player, then record it and play the mix."""
         self._mixer.clear()
-        self._player_has_sound = self._volume.hide()
-        self._hider.start()
+        self._devices.start()
+        self._devices_ready.wait(LONGEST_DEVICE_START_SECONDS)
         time.sleep(SETTLE_AFTER_HIDING_SECONDS)
         self._capture.start()
-        self._speakers.start()
 
     def stop(self) -> None:
         """Stop playing and give the player its volume back."""
         self._stopping.set()
-        self._speakers.stop()
-        self._speakers.close()
+        self._devices.join()
         self._capture.stop()
-        if self._hider.is_alive():
-            self._hider.join()
-        self._volume.restore()
+
+    def play_speech(self, speech: Samples) -> None:
+        """Play English speech as loud as the voice it replaces."""
+        self._mixer.add_speech(self._voice_loudness.match(speech))
 
     def process_next_step(self) -> VoicePitch | None:
         """Separate one step of sound if enough was recorded, and report the voice pitch."""
@@ -119,50 +119,61 @@ class DubbingSession:
         separated = self._remover.separate(step)
         self._separation_ms = (time.perf_counter() - started) * 1000
         self._mixer.add_original(separated)
+        self._voice_loudness.hear(separated.voice)
         return VoicePitch(heard_at, estimate_pitch(separated.voice.mean(axis=1)))
 
     def status(self) -> EngineStatus:
         """Return the current measurements."""
         waiting = len(self._recorded) + self._remover.lookahead_samples
-        speaker_delay_ms = float(self._speakers.latency) * 1000
         return EngineStatus(
             player_has_sound=self._player_has_sound,
+            player_is_paused=self._player_is_paused,
+            output_device=self._speakers.device_name,
             total_delay_ms=samples_to_milliseconds(waiting)
             + self._mixer.waiting_ms
-            + speaker_delay_ms,
+            + self._speakers.delay_ms,
             separation_ms=self._separation_ms,
             late_steps=self._late_steps,
             dropouts=self._mixer.dropouts,
             missing_sound_ms=self._capture.missing_seconds * 1000,
         )
 
+    @property
+    def _player_is_paused(self) -> bool:
+        return self._silent_samples >= milliseconds_to_samples(SILENCE_WHEN_PAUSED_MS)
+
     def _collect_recorded_sound(self) -> None:
         parts = [self._recorded]
         while (recorded := self._capture.read()) is not None:
-            parts.append(amplify_hidden_sound(recorded, self._volume.original_volume))
+            sound = amplify_hidden_sound(recorded, self._volume.original_volume)
+            # Even quiet scenes have some sound, so complete silence means the video is paused.
+            is_silent = np.abs(sound).max(initial=0) < PAUSED_LEVEL
+            self._silent_samples = self._silent_samples + len(sound) if is_silent else 0
+            parts.append(sound)
         if len(parts) > 1:
             self._recorded = np.concatenate(parts)
+            self._mixer.hold_speech(self._player_is_paused)
 
-    def _keep_hidden(self) -> None:
-        """Hide sounds that the player starts later, such as the next episode."""
+    def _look_after_devices(self) -> None:
+        """Keep the player hidden and play on the device chosen in Windows.
+
+        Both can change at any time: the next episode starts, or earbuds are connected.
+        """
         CoInitialize()
         try:
-            while not self._stopping.wait(HIDE_CHECK_SECONDS):
+            while True:
                 try:
                     self._player_has_sound = self._volume.hide()
-                except (OSError, psutil.Error):
-                    logger.exception("Could not check the player's volume")
+                    self._speakers.follow_windows()
+                except (OSError, COMError, psutil.Error, sounddevice.PortAudioError):
+                    logger.exception("Could not check the sound devices")
+                self._devices_ready.set()
+                if self._stopping.wait(DEVICE_CHECK_SECONDS):
+                    break
+            self._speakers.stop()
+            self._volume.restore()
         finally:
             CoUninitialize()
-
-    def _fill_speakers(
-        self,
-        output: Samples,
-        sample_count: int,
-        _time: object,
-        _status: sounddevice.CallbackFlags,
-    ) -> None:
-        output[:] = self._mixer.render(sample_count)
 
 
 class AudioEngine:
@@ -213,6 +224,9 @@ class AudioEngine:
                     block=self._session is None, timeout=IDLE_COMMAND_WAIT_SECONDS
                 )
             except queue.Empty:
+                if self._session is None:
+                    # Earbuds that were away while dubbing stopped may be back by now.
+                    restore_volumes(VolumeRecord())
                 return True
             match command:
                 case StartDubbing():
@@ -220,7 +234,8 @@ class AudioEngine:
                 case StopDubbing():
                     self._end_session()
                 case PlaySpeech():
-                    self._mixer.add_speech(command.speech)
+                    if self._session is not None:
+                        self._session.play_speech(command.speech)
                 case ChangeMixer():
                     self._mixer.change_settings(command.settings)
                 case SetBypass():
@@ -248,11 +263,6 @@ def _application_is_gone() -> bool:
     """Whether the application crashed, in which case the player must get its sound back."""
     application = multiprocessing.parent_process()
     return application is not None and not application.is_alive()
-
-
-def _default_wasapi_speakers() -> int:
-    host = next(api for api in sounddevice.query_hostapis() if "WASAPI" in api["name"])
-    return int(host["default_output_device"])
 
 
 def run_audio_engine(

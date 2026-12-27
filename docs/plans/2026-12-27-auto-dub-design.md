@@ -91,7 +91,9 @@ The 0.5 s delay I quoted is an estimate. Published Demucs speeds are for faster 
 
 - Steps 1 to 5 are built. At 2x: 10 of 10 subtitles exact, 9 of 10 voices right, 0 dropouts, sound delay 0.54 s, speech starts about 0.7 s after its subtitle (1.0 s at 1x).
 - Added: speaking speed follows the pace of the original, and speech can be shifted earlier or later.
-- Still open: real anime and sites, a full 30-minute episode, step 6 (setup file).
+- First real episode (Brave, full screen): 16 lines in a row dubbed. Fixed afterwards: English speech was 20 dB louder than the music, so it now follows the loudness of the original voice; sound follows the Windows output device; speech waits while the video is paused; the player is hidden and restored on every device.
+- A browser stops drawing when another window covers it completely, so its subtitles cannot be read then.
+- Still open: other sites and players, a full 30-minute episode, step 6 (setup file).
 
 **1. Audio path:** capture, separate, play background. *Check: a 30-minute episode plays without dropouts or growing delay.*
 **2. Subtitles:** capture, area selection, OCR, clean-up. *Check: the log matches the subtitles of a test episode, with no repeats.*

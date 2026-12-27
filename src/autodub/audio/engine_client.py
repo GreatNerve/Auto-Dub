@@ -5,6 +5,7 @@ This file must stay light: it never loads the large libraries that only the audi
 
 from __future__ import annotations
 
+import atexit
 import multiprocessing
 import queue
 from multiprocessing.queues import Queue
@@ -37,6 +38,9 @@ class AudioEngineClient:
             daemon=True,
         )
         self._process.start()
+        # If the application fails, this runs before Python would end the audio process by force,
+        # so that the player still gets its volume back.
+        atexit.register(self.close)
 
     def send(self, command: Command) -> None:
         """Send a command to the audio process."""
@@ -56,6 +60,7 @@ class AudioEngineClient:
 
     def close(self, timeout_seconds: float = 5) -> None:
         """End the audio process, letting it restore the player's volume first."""
+        atexit.unregister(self.close)
         self.send(Quit())
         self._process.join(timeout_seconds)
         if self._process.is_alive():

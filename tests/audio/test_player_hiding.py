@@ -6,54 +6,90 @@ import pytest
 
 from autodub.audio import player_volume
 from autodub.audio.player_capture import amplify_hidden_sound
-from autodub.audio.player_volume import HIDDEN_VOLUME, PlayerVolume, VolumeRecord, restore_volumes
+from autodub.audio.player_volume import (
+    HIDDEN_VOLUME,
+    ApplicationSound,
+    PlayerVolume,
+    VolumeRecord,
+    restore_volumes,
+)
 
 
-class FakeSession:
-    def __init__(self, process_id: int, name: str, volume: float) -> None:
-        self.ProcessId = process_id
-        self.Process = SimpleNamespace(name=lambda: name)
-        self.volume = volume
-        self.SimpleAudioVolume = SimpleNamespace(
-            GetMasterVolume=lambda: self.volume, SetMasterVolume=self._set_volume
-        )
-
-    def _set_volume(self, volume: float, _context: object) -> None:
-        self.volume = volume
+def application_sound(
+    process_id: int, name: str, volume: float, device: str = "speakers", *, playing: bool = True
+) -> ApplicationSound:
+    levels = [volume]
+    control = SimpleNamespace(
+        GetMasterVolume=lambda: levels[0],
+        SetMasterVolume=lambda new, _context: levels.__setitem__(0, new),
+    )
+    return ApplicationSound(process_id, name, device, playing, control)
 
 
 @pytest.fixture
-def sessions(monkeypatch: pytest.MonkeyPatch) -> list[FakeSession]:
-    found = [FakeSession(11, "browser.exe", 0.8), FakeSession(99, "music.exe", 0.5)]
-    monkeypatch.setattr(player_volume.AudioUtilities, "GetAllSessions", lambda: found)
+def sounds(monkeypatch: pytest.MonkeyPatch) -> list[ApplicationSound]:
+    found = [
+        application_sound(11, "browser.exe", 0.8),
+        application_sound(99, "music.exe", 0.5),
+        application_sound(11, "browser.exe", 0.6, "earbuds", playing=False),
+    ]
+    monkeypatch.setattr(player_volume, "list_application_sounds", lambda: found)
     monkeypatch.setattr(player_volume, "process_family", lambda process_id: {process_id, 11})
     return found
 
 
-def test_hides_only_the_player_and_restores_it(sessions: list[FakeSession], tmp_path: Path) -> None:
+def volumes(sounds: list[ApplicationSound]) -> list[float]:
+    return [sound.volume for sound in sounds]
+
+
+def test_hides_only_the_player_on_every_device_and_restores_each(
+    sounds: list[ApplicationSound], tmp_path: Path
+) -> None:
     volume = PlayerVolume(10, VolumeRecord(tmp_path / "record.json"))
     assert volume.hide()
-    assert [session.volume for session in sessions] == [HIDDEN_VOLUME, 0.5]
+    assert volumes(sounds) == [HIDDEN_VOLUME, 0.5, HIDDEN_VOLUME]
     assert volume.original_volume == 0.8
     volume.restore()
-    assert [session.volume for session in sessions] == [0.8, 0.5]
+    assert volumes(sounds) == [0.8, 0.5, 0.6]
 
 
-def test_volume_is_restored_after_a_crash(sessions: list[FakeSession], tmp_path: Path) -> None:
+def test_volume_is_restored_after_a_crash(sounds: list[ApplicationSound], tmp_path: Path) -> None:
     PlayerVolume(10, VolumeRecord(tmp_path / "record.json")).hide()
     # The application is gone here. A new one starts and reads the same file.
-    record = VolumeRecord(tmp_path / "record.json")
-    restore_volumes(record)
-    assert sessions[0].volume == 0.8
+    restore_volumes(VolumeRecord(tmp_path / "record.json"))
+    assert volumes(sounds) == [0.8, 0.5, 0.6]
     assert VolumeRecord(tmp_path / "record.json").volumes == {}
 
 
-def test_hiding_again_keeps_the_first_volume(sessions: list[FakeSession], tmp_path: Path) -> None:
+def test_earbuds_that_were_disconnected_are_restored_when_they_return(
+    sounds: list[ApplicationSound], tmp_path: Path
+) -> None:
     volume = PlayerVolume(10, VolumeRecord(tmp_path / "record.json"))
     volume.hide()
-    sessions[0].volume = 0.3
+    earbuds = sounds.pop()
+    volume.restore()
+    assert earbuds.volume == HIDDEN_VOLUME
+    sounds.append(earbuds)
+    restore_volumes(VolumeRecord(tmp_path / "record.json"))
+    assert earbuds.volume == 0.6
+
+
+def test_a_hidden_player_without_a_record_gets_full_volume(
+    sounds: list[ApplicationSound], tmp_path: Path
+) -> None:
+    sounds[0].volume = HIDDEN_VOLUME
+    restore_volumes(VolumeRecord(tmp_path / "record.json"))
+    assert volumes(sounds) == [1.0, 0.5, 0.6]
+
+
+def test_hiding_again_keeps_the_first_volume(
+    sounds: list[ApplicationSound], tmp_path: Path
+) -> None:
+    volume = PlayerVolume(10, VolumeRecord(tmp_path / "record.json"))
     volume.hide()
-    assert sessions[0].volume == HIDDEN_VOLUME
+    sounds[0].volume = 0.3
+    volume.hide()
+    assert sounds[0].volume == HIDDEN_VOLUME
     assert volume.original_volume == 0.8
 
 
