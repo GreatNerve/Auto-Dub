@@ -144,6 +144,21 @@ def test_a_line_of_the_other_sex_never_gets_the_voice_of_who_was_recognised() ->
     assert scene.line(1, -0.9) == "am_michael"
 
 
+def test_somebody_new_gets_an_own_voice_once_and_only_when_sure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scene = Scene()
+    assert [scene.line(1, WOMAN) for _ in range(3)] == ["af_heart"] * 3
+    known, somebody_new = np.eye(10, dtype=np.float32)[[1, 2]]
+    # Only the start of the first line sounds like the woman already known.
+    heard = iter([known, *[somebody_new] * 5])
+    with monkeypatch.context() as patch:
+        patch.setattr(FakeRecogniser, "describe", lambda _self, _voice: next(heard))
+        assert [scene.line(2, WOMAN) for _ in range(3)] == ["af_heart"] * 3
+    later = [scene.line(person, WOMAN) for person in (2, 1, 2, 1)]
+    assert later == ["af_bella", "af_heart"] * 2
+
+
 def test_can_start_over() -> None:
     scene = Scene()
     scene.line(1, WOMAN)

@@ -107,6 +107,7 @@ class VoiceDirector:
             self._memory.learn(sound, guess)
             for character in self._memory.characters:
                 self._correct_voice(character)
+                self._give_own_voice(character)
 
     def _recognise(self, line: SubtitleLine, start: VoiceSound | None) -> Character:
         known = self._memory.characters
@@ -165,6 +166,21 @@ class VoiceDirector:
             return
         if (character.english_voice[1] == "f") != (typical > 0):
             character.english_voice = self._unused_voice(typical > 0)
+
+    def _give_own_voice(self, character: Character) -> None:
+        """Let a character stop sharing the voice of an earlier one once they clearly differ."""
+        known = self._memory.characters
+        earlier = [
+            who
+            for who in known
+            if who.number < character.number and who.english_voice == character.english_voice
+        ]
+        if not character.english_voice or not earlier:
+            return
+        voice = self._unused_voice(character.english_voice[1] == "f")
+        is_free = all(who.english_voice != voice for who in known)
+        if is_free and self._memory.stands_out(character, earlier):
+            character.english_voice = voice
 
     def _fitting_voice(self, character: Character, is_female: bool) -> str:
         """Return the voice of a character, unless it does not suit who speaks this line.

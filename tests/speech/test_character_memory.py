@@ -54,6 +54,29 @@ def test_a_wrong_guess_is_corrected_by_what_is_heard_later() -> None:
     assert speak(memory, cast.line(0, WOMAN)) is not speak(memory, cast.line(1, WOMAN))
 
 
+def test_somebody_split_off_keeps_the_voice_they_were_heard_with() -> None:
+    memory, cast = CharacterMemory(), Cast()
+    first = memory.new_character()
+    first.english_voice = "af_heart"
+    for _ in range(3):
+        memory.learn(cast.line(0, WOMAN), first)
+    other = memory.learn(cast.line(1, WOMAN), first)
+    assert other is not first
+    assert other.english_voice == "af_heart"
+
+
+def test_stands_out_after_several_lines_unlike_the_others() -> None:
+    memory, cast = CharacterMemory(), Cast()
+    first, other = memory.new_character(), memory.new_character()
+    for _ in range(3):
+        memory.learn(cast.line(0, WOMAN), first)
+    stood_out = []
+    for _ in range(3):
+        memory.learn(cast.line(1, WOMAN), other)
+        stood_out.append(memory.stands_out(other, [first]))
+    assert stood_out == [False, False, True]
+
+
 @pytest.mark.parametrize(("known", "heard"), [(WOMAN, MAN), (MAN, WOMAN)])
 def test_never_takes_a_man_for_a_woman(known: float, heard: float) -> None:
     memory, cast = CharacterMemory(), Cast()
