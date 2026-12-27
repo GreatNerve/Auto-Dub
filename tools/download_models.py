@@ -1,4 +1,4 @@
-"""Fetches every model in ``models.toml`` and checks it. Run with ``uv run tools/download_models.py``.
+"""Fetches and checks every model in ``models.toml``: ``uv run tools/download_models.py``.
 
 Files that are already there and correct are kept, so it is safe to run again.
 """

@@ -43,8 +43,8 @@ On a laptop with an RTX 3050, a line is typically spoken about 0.8 seconds after
 You need Windows 11, a reasonably fast graphics card, [Git](https://git-scm.com) and [uv](https://docs.astral.sh/uv/), which takes care of Python. There is no ready-made download, but building it takes only a few commands:
 
 ```
-git clone https://github.com/GreatNerve/auto-dub.git
-cd auto-dub
+git clone https://github.com/GreatNerve/Auto-Dub.git
+cd Auto-Dub
 uv sync
 uv run tools/download_models.py
 uv run autodub
