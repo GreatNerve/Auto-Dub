@@ -15,35 +15,9 @@ from autodub.speech.character_memory import Character, CharacterMemory, VoiceSou
 from autodub.speech.pace import SpeechPace
 from autodub.speech.voice_gender import GenderListener
 from autodub.speech.voiceprint import VoiceprintMaker
+from autodub.speech.voices import voices_of
 from autodub.subtitle_line import SubtitleLine
 
-# From the best sounding voices to the plainest. Those not listed are used last.
-FEMALE_VOICES = (
-    "af_heart",
-    "af_bella",
-    "bf_emma",
-    "af_nicole",
-    "af_aoede",
-    "af_kore",
-    "af_sarah",
-    "bf_isabella",
-    "af_nova",
-    "af_sky",
-    "af_alloy",
-    "af_jessica",
-)
-MALE_VOICES = (
-    "am_michael",
-    "am_fenrir",
-    "bm_george",
-    "am_puck",
-    "bm_fable",
-    "am_echo",
-    "am_eric",
-    "am_liam",
-    "am_onyx",
-    "bm_daniel",
-)
 # Sound needed to recognise somebody, in seconds of the video itself.
 WANTED_START_SECONDS = 0.9
 SHORTEST_START_SECONDS = 0.5
@@ -197,7 +171,7 @@ class VoiceDirector:
 
     def _unused_voice(self, is_female: bool) -> str:
         """Return the best voice that nobody has yet, or the one used least."""
-        voices = FEMALE_VOICES if is_female else MALE_VOICES
+        voices = voices_of(self._settings.accent, is_female)
         taken = Counter(character.english_voice for character in self._memory.characters)
         choices = dict.fromkeys((self._common_voice(is_female), *voices))
         return min(choices, key=lambda voice: taken[voice])

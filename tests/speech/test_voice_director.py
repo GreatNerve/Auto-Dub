@@ -50,7 +50,9 @@ class Scene:
     """Plays lines of made-up people to a director."""
 
     def __init__(self, **settings: bool) -> None:
-        speech = SpeechSettings(male_voice="am_michael", female_voice="af_heart", **settings)
+        speech = SpeechSettings(
+            accent="American", male_voice="am_michael", female_voice="af_heart", **settings
+        )
         self.listener = FakeListener()
         self.director = VoiceDirector(FakeRecogniser(), self.listener, SpeechPace(speech), speech)
 

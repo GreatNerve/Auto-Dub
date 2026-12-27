@@ -8,9 +8,12 @@ from typing import Protocol
 import numpy as np
 import onnxruntime
 from kokoro_onnx import Kokoro
+from numpy.typing import NDArray
 from scipy.signal import resample_poly
 
 from autodub.audio.sound import SAMPLE_RATE, Samples
+from autodub.speech.pronunciation import BRITISH, to_sounds
+from autodub.speech.voices import MIXED_VOICES, VOICES, accent_of
 
 SPEAKING_THREADS = 5
 FASTEST_NATURAL_SPEED = 2.0
@@ -20,9 +23,6 @@ LOUDEST_SAMPLE = 0.95
 
 class SpeechEngine(Protocol):
     """Anything that can speak a line of text."""
-
-    def voices(self) -> list[str]:
-        """Return the names of the available voices."""
 
     def speak(self, text: str, voice: str, speed: float) -> Samples:
         """Return the text as mono sound, where speed 1.0 is normal."""
@@ -44,20 +44,30 @@ class KokoroSpeechEngine:
 
     def warm_up(self) -> None:
         """Speak once so that the first real line is not slow."""
-        self.speak("Getting ready to speak.", self.voices()[0], 1.0)
-
-    def voices(self) -> list[str]:
-        """Return the American and British English voices."""
-        return [name for name in self._model.get_voices() if name[0] in "ab"]
+        self.speak("Getting ready to speak.", VOICES[0], 1.0)
 
     def speak(self, text: str, voice: str, speed: float) -> Samples:
         """Return the text as mono sound, where speed 1.0 is normal."""
-        language = "en-gb" if voice.startswith("b") else "en-us"
+        accent = accent_of(voice)
+        language = "en-gb" if accent == BRITISH else "en-us"
+        sounds = to_sounds(
+            text, accent, lambda part: self._model.tokenizer.phonemize(part, language)
+        )
         speech, rate = self._model.create(
-            text, voice=voice, speed=min(speed, FASTEST_NATURAL_SPEED), lang=language
+            sounds, self._style(voice), min(speed, FASTEST_NATURAL_SPEED), is_phonemes=True
         )
         resampled = resample_poly(speech, SAMPLE_RATE, rate).astype(np.float32)
         return _even_loudness(resampled)
+
+    def _style(self, voice: str) -> NDArray[np.float32]:
+        """Return what makes a voice sound the way it does, mixed from the model's voices."""
+        parts = MIXED_VOICES.get(voice, {voice: 1.0})
+        style: NDArray[np.float32] = np.sum(
+            [self._model.get_voice_style(name) * share for name, share in parts.items()],
+            axis=0,
+            dtype=np.float32,
+        )
+        return style
 
 
 def _even_loudness(speech: Samples) -> Samples:
