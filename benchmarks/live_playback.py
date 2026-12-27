@@ -37,6 +37,7 @@ from autodub.subtitles.window_capture import WindowCapture
 CHROME = Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe")
 RESULTS_FOLDER = Path(__file__).parent / "results"
 PAGE_TITLE = "AutoDub live test"
+TITLE_FIELDS = 3
 PAUSE_BETWEEN_LINES_SECONDS = 0.35
 SILENCE_BEFORE_SECONDS = 4.0
 FEMALE, MALE = "af_bella", "am_adam"
@@ -152,7 +153,7 @@ def follow_title(handle: int, shown_at: dict[int, float], finished: threading.Ev
     while not finished.wait(0.005):
         ctypes.windll.user32.GetWindowTextW(handle, title, len(title))
         fields = title.value.split("|")
-        if len(fields) > 2:
+        if len(fields) == TITLE_FIELDS:
             shown_at.setdefault(int(fields[1]), float(fields[2].split(" ")[0]) / 1000)
 
 
@@ -207,7 +208,8 @@ def report(observer: Observer, shown_at: dict[int, float], chosen: list[tuple[st
         f"worst {max(separation):.0f} ms"
     )
     print(
-        f"late steps {observer.statuses[-1].late_steps}, dropouts {observer.statuses[-1].dropouts}, "
+        f"late steps {observer.statuses[-1].late_steps}, "
+        f"dropouts {observer.statuses[-1].dropouts}, "
         f"sound lost {observer.statuses[-1].missing_sound_ms:.0f} ms"
     )
     print("problems:", observer.problems or "none")

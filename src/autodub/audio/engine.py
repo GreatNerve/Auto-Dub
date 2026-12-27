@@ -49,6 +49,7 @@ HIDE_CHECK_SECONDS = 0.25
 SETTLE_AFTER_HIDING_SECONDS = 0.1
 STATUS_SECONDS = 1.0
 IDLE_WAIT_SECONDS = 0.003
+IDLE_COMMAND_WAIT_SECONDS = 1.0
 # With this much sound waiting, voice removal has fallen behind and steps are let through.
 MOST_WAITING_STEPS = 3
 
@@ -188,7 +189,7 @@ class AudioEngine:
         self._events.put(EngineReady(uses_graphics_card=torch.cuda.is_available()))
         next_status_at = 0.0
         try:
-            while self._carry_out_commands():
+            while self._carry_out_commands() and not _application_is_gone():
                 if self._session is None:
                     continue
                 pitch = self._session.process_next_step()
@@ -208,7 +209,9 @@ class AudioEngine:
         while True:
             try:
                 # Without a session there is nothing else to do, so wait for a command.
-                command = self._commands.get(block=self._session is None)
+                command = self._commands.get(
+                    block=self._session is None, timeout=IDLE_COMMAND_WAIT_SECONDS
+                )
             except queue.Empty:
                 return True
             match command:
@@ -241,6 +244,12 @@ class AudioEngine:
             self._session = None
 
 
+def _application_is_gone() -> bool:
+    """Whether the application crashed, in which case the player must get its sound back."""
+    application = multiprocessing.parent_process()
+    return application is not None and not application.is_alive()
+
+
 def _default_wasapi_speakers() -> int:
     host = next(api for api in sounddevice.query_hostapis() if "WASAPI" in api["name"])
     return int(host["default_output_device"])
@@ -263,42 +272,3 @@ def run_audio_engine(
     except Exception as problem:
         logger.exception("The audio process stopped")
         events.put(EngineFailed(f"Sound processing stopped: {problem}"))
-
-
-class AudioEngineClient:
-    """Starts the audio process and talks to it from the application."""
-
-    def __init__(self, model_path: Path, settings: Settings) -> None:
-        """Start the audio process, which then loads its model."""
-        context = multiprocessing.get_context("spawn")
-        self._commands: Queue[Command] = context.Queue()
-        self._events: Queue[Event] = context.Queue()
-        self._process = context.Process(
-            target=run_audio_engine,
-            args=(model_path, settings, self._commands, self._events),
-            daemon=True,
-        )
-        self._process.start()
-
-    def send(self, command: Command) -> None:
-        """Send a command to the audio process."""
-        self._commands.put(command)
-
-    def next_event(self, timeout_seconds: float) -> Event | None:
-        """Return the next event, or None if there is none in time."""
-        try:
-            return self._events.get(timeout=timeout_seconds)
-        except queue.Empty:
-            return None
-
-    @property
-    def is_running(self) -> bool:
-        """Whether the audio process is alive."""
-        return self._process.is_alive()
-
-    def close(self, timeout_seconds: float = 5) -> None:
-        """End the audio process, letting it restore the player's volume first."""
-        self.send(Quit())
-        self._process.join(timeout_seconds)
-        if self._process.is_alive():
-            self._process.terminate()

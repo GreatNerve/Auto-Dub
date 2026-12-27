@@ -87,6 +87,12 @@ The 0.5 s delay I quoted is an estimate. Published Demucs speeds are for faster 
 - **Window capture:** 9 ms, works while covered.
 - **Still open:** real anime clips and sites, a film-dialogue model, load while a video plays, listening by the user.
 
+### Prototype results (2026-12-27, made-up scene in Chrome)
+
+- Steps 1 to 5 are built. At 2x: 10 of 10 subtitles exact, 9 of 10 voices right, 0 dropouts, sound delay 0.54 s, speech starts about 0.7 s after its subtitle (1.0 s at 1x).
+- Added: speaking speed follows the pace of the original, and speech can be shifted earlier or later.
+- Still open: real anime and sites, a full 30-minute episode, step 6 (setup file).
+
 **1. Audio path:** capture, separate, play background. *Check: a 30-minute episode plays without dropouts or growing delay.*
 **2. Subtitles:** capture, area selection, OCR, clean-up. *Check: the log matches the subtitles of a test episode, with no repeats.*
 **3. Speech:** Kokoro, queue, speed-up, mixing. *Check: a full scene is dubbed, and lines start within about 0.7 s of appearing.*

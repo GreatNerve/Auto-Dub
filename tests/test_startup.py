@@ -1,0 +1,10 @@
+import subprocess
+import sys
+
+
+def test_window_opens_without_loading_the_graphics_library() -> None:
+    code = "import sys, autodub.app; print('torch' in sys.modules)"
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert result.stdout.strip() == "False"

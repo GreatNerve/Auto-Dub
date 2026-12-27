@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Auto-Dub app icon: a subtitle bubble turning into voice. -->
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7452FF"/>
+      <stop offset="1" stop-color="#3B1FB5"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#background)"/>
+
+  <!-- Speech bubble -->
+  <path fill="#FFFFFF" d="M48 48H112Q144 48 144 80V160Q144 192 112 192H96L48 232V192Q16 192 16 160V80Q16 48 48 48Z"/>
+
+  <!-- Subtitle lines -->
+  <g fill="#3B1FB5">
+    <rect x="32" y="80" width="96" height="32" rx="8"/>
+    <rect x="32" y="128" width="64" height="32" rx="8"/>
+  </g>
+
+  <!-- Sound waves -->
+  <g fill="none" stroke="#FFD23F" stroke-width="30" stroke-linecap="round">
+    <path d="M171 100Q183 120 171 140"/>
+    <path d="M218 68Q236 120 218 172"/>
+  </g>
+</svg>

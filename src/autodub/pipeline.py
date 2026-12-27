@@ -7,7 +7,7 @@ import threading
 import time
 from typing import Protocol
 
-from autodub.audio.engine import AudioEngineClient
+from autodub.audio.engine_client import AudioEngineClient
 from autodub.audio.messages import (
     ChangeMixer,
     EngineFailed,
