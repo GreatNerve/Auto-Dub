@@ -4,19 +4,19 @@ import numpy as np
 import pytest
 
 from autodub.audio.sound import SAMPLE_RATE, samples_to_milliseconds
-from autodub.audio.voice_remover import DemucsVoiceRemover
+from autodub.audio.voice_remover import RoformerVoiceRemover
 from autodub.model_store import ModelStore
 from autodub.settings import VoiceRemovalSettings
 
 
 @pytest.fixture(scope="module")
-def remover() -> DemucsVoiceRemover:
-    return DemucsVoiceRemover(ModelStore().path("voice_remover"), VoiceRemovalSettings())
+def remover() -> RoformerVoiceRemover:
+    return RoformerVoiceRemover(ModelStore().path("voice_remover"), VoiceRemovalSettings())
 
 
-def test_both_parts_add_up_to_the_original_without_gaps(remover: DemucsVoiceRemover) -> None:
+def test_both_parts_add_up_to_the_original_without_gaps(remover: RoformerVoiceRemover) -> None:
     remover.warm_up()
-    moments = np.arange(2 * SAMPLE_RATE) / SAMPLE_RATE
+    moments = np.arange(14 * remover.step_samples) / SAMPLE_RATE
     melody = 0.2 * np.sin(2 * np.pi * 330 * moments) + 0.1 * np.sin(2 * np.pi * 495 * moments)
     sound = np.column_stack([melody, melody * 0.7]).astype(np.float32)
     step, delay = remover.step_samples, remover.lookahead_samples
@@ -25,9 +25,9 @@ def test_both_parts_add_up_to_the_original_without_gaps(remover: DemucsVoiceRemo
     assert rebuilt[delay:] == pytest.approx(sound[: len(rebuilt) - delay], abs=1e-5)
 
 
-def test_sound_without_a_voice_is_left_exactly_as_it_was(remover: DemucsVoiceRemover) -> None:
+def test_sound_without_a_voice_is_left_exactly_as_it_was(remover: RoformerVoiceRemover) -> None:
     remover.warm_up()
-    moments = np.arange(2 * SAMPLE_RATE) / SAMPLE_RATE
+    moments = np.arange(14 * remover.step_samples) / SAMPLE_RATE
     melody = 0.2 * np.sin(2 * np.pi * 330 * moments) + 0.1 * np.sin(2 * np.pi * 495 * moments)
     sound = np.column_stack([melody, melody * 0.7]).astype(np.float32)
     step = remover.step_samples
@@ -35,7 +35,7 @@ def test_sound_without_a_voice_is_left_exactly_as_it_was(remover: DemucsVoiceRem
     assert not np.concatenate([part.voice for part in parts])[SAMPLE_RATE:].any()
 
 
-def test_letting_sound_through_keeps_it_unchanged(remover: DemucsVoiceRemover) -> None:
+def test_letting_sound_through_keeps_it_unchanged(remover: RoformerVoiceRemover) -> None:
     remover.warm_up()
     noise = np.random.default_rng(1).normal(0, 0.1, (remover.step_samples * 3, 2))
     sound = noise.astype(np.float32)
@@ -45,7 +45,7 @@ def test_letting_sound_through_keeps_it_unchanged(remover: DemucsVoiceRemover) -
     assert rebuilt[delay:] == pytest.approx(sound[: len(rebuilt) - delay])
 
 
-def test_the_step_length_can_change_without_a_gap(remover: DemucsVoiceRemover) -> None:
+def test_the_step_length_can_change_without_a_gap(remover: RoformerVoiceRemover) -> None:
     remover.warm_up()
     noise = np.random.default_rng(2).normal(0, 0.1, (SAMPLE_RATE, 2)).astype(np.float32)
     short, position, parts = remover.step_samples, 0, []
@@ -62,7 +62,7 @@ def test_the_step_length_can_change_without_a_gap(remover: DemucsVoiceRemover) -
 
 
 def test_waking_the_graphics_card_leaves_no_trace_in_the_sound(
-    remover: DemucsVoiceRemover,
+    remover: RoformerVoiceRemover,
 ) -> None:
     remover.warm_up()
     noise = np.random.default_rng(3).normal(0, 0.1, (remover.step_samples * 3, 2))
@@ -75,7 +75,7 @@ def test_waking_the_graphics_card_leaves_no_trace_in_the_sound(
     assert rebuilt == pytest.approx(noise[-len(third) - delay : -delay], abs=1e-6)
 
 
-def test_no_pitch_overflows_the_model(remover: DemucsVoiceRemover) -> None:
+def test_no_pitch_overflows_the_model(remover: RoformerVoiceRemover) -> None:
     remover.warm_up()
     moments = np.arange(remover.step_samples) / SAMPLE_RATE
     # Converting the rate makes 1000 Hz 0.1 % louder, which was once enough to overflow.
@@ -86,7 +86,7 @@ def test_no_pitch_overflows_the_model(remover: DemucsVoiceRemover) -> None:
 
 
 def test_sound_is_let_through_when_the_model_gives_no_usable_result(
-    remover: DemucsVoiceRemover, monkeypatch: pytest.MonkeyPatch
+    remover: RoformerVoiceRemover, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     remover.warm_up()
     step = np.full((remover.step_samples, 2), 0.1, np.float32)
@@ -97,3 +97,21 @@ def test_sound_is_let_through_when_the_model_gives_no_usable_result(
     separated = [remover.separate(step) for _ in range(3)][-1]
     assert np.abs(separated.background).max() == pytest.approx(0.1)
     assert not separated.voice.any()
+
+
+def test_a_pause_keeps_the_graphics_card_awake_but_not_forever(
+    remover: RoformerVoiceRemover, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    remover.warm_up()
+    runs = []
+
+    def run_model(_start: int, length: int) -> np.ndarray:
+        runs.append(length)
+        return np.full((length, 2), 0.1, np.float32)
+
+    monkeypatch.setattr(remover, "_run_model", run_model)
+    silence = np.zeros((remover.step_samples, 2), np.float32)
+    steps_a_minute = 60 * SAMPLE_RATE // remover.step_samples
+    separated = [remover.separate(silence) for _ in range(steps_a_minute + 50)]
+    assert len(runs) == steps_a_minute
+    assert not any(part.voice.any() or part.background.any() for part in separated)

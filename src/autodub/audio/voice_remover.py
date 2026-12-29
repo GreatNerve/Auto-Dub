@@ -9,6 +9,7 @@ from typing import Protocol
 
 import numpy as np
 import onnxruntime
+from numpy.typing import NDArray
 from scipy.signal import resample_poly
 
 from autodub.audio.sound import (
@@ -25,16 +26,15 @@ from autodub.settings import VoiceRemovalSettings
 # The model runs at 44,100 samples per second: 147 for every 160 of ours.
 MODEL_SAMPLES, OUR_SAMPLES = 147, 160
 # Must match the model, which is made for this length by tools/export_voice_remover.py.
-CONTEXT_SECONDS = 2
+CONTEXT_SECONDS = 1
 # Extra samples around the wanted part, so that converting the rate does not spoil its edges.
 RATE_CONVERSION_MARGIN = 32
-# Demucs needs one full spectrum window of sound after the part it returns. With less than
-# that, quality drops sharply (arXiv 2609.35397).
+# The model needs some sound after the part it returns.
 MODEL_LOOKAHEAD_MS = 93
 SILENCE_LEVEL = 1e-4
-# The model multiplies the average squared loudness by 65,504, the largest number it can hold.
-# At a loudness of 1 that overflows for about half of all sound, so it must stay well below.
-MODEL_LOUDNESS = 0.5
+# The graphics card falls asleep within seconds, and the first step after that takes 0.3 s. So
+# the model goes on through a pause of up to this long.
+LONGEST_AWAKE_SECONDS = 60
 # The first runs are far slower than any later one and are not counted.
 FIRST_WARM_UP_STEPS = 5
 TIMED_WARM_UP_STEPS = 20
@@ -71,8 +71,8 @@ class VoiceRemover(Protocol):
         """Take the next step but return its sound unseparated, which costs no time."""
 
 
-class DemucsVoiceRemover:
-    """Runs HT-Demucs repeatedly over the most recent seconds of sound."""
+class RoformerVoiceRemover:
+    """Runs a small Mel-Band RoFormer repeatedly over the most recent seconds of sound."""
 
     def __init__(self, model_path: Path, settings: VoiceRemovalSettings) -> None:
         """Load the model onto the graphics card."""
@@ -92,6 +92,7 @@ class DemucsVoiceRemover:
         self._previous_voice_tail = np.zeros((self._crossfade, CHANNELS), np.float32)
         self._fade_in = np.linspace(0, 1, self._crossfade, dtype=np.float32)[:, None]
         self._gate = VoiceGate(settings)
+        self._silent_samples = 0
 
     @property
     def step_samples(self) -> int:
@@ -171,7 +172,11 @@ class DemucsVoiceRemover:
     def _estimate_voice(self, start: int, length: int) -> Samples:
         """Return only the voice in the given part of the recent sound."""
         if float(self._recent_sound.std()) < SILENCE_LEVEL:
+            self._silent_samples += self._step
+            if self._silent_samples <= LONGEST_AWAKE_SECONDS * SAMPLE_RATE:
+                self._run_model(start, length)
             return np.zeros((length, CHANNELS), np.float32)
+        self._silent_samples = 0
         voice = self._run_model(start, length)
         if not np.isfinite(voice).all():
             # Invalid numbers would silence everything, so the original is played instead.
@@ -180,12 +185,9 @@ class DemucsVoiceRemover:
         return voice
 
     def _run_model(self, start: int, length: int) -> Samples:
-        scale = float(self._recent_sound.std()) / MODEL_LOUDNESS
-        sound = resample_poly(self._recent_sound.T / scale, MODEL_SAMPLES, OUR_SAMPLES, axis=1)
-        sound = np.ascontiguousarray(sound, np.float32)
-        voice_sound, voice_frequencies = self._session.run(
-            None, {"sound": sound[None], "frequencies": sound_to_frequencies(sound)[None]}
-        )
+        sound = resample_poly(self._recent_sound.T, MODEL_SAMPLES, OUR_SAMPLES, axis=1)
+        frequencies = sound_to_frequencies(np.ascontiguousarray(sound, np.float32))
+        voice_frequencies = frequencies * self._voice_filter(frequencies)
 
         # Work in whole groups of samples, so that both sample rates line up exactly.
         first_group = start // OUR_SAMPLES - RATE_CONVERSION_MARGIN
@@ -194,10 +196,17 @@ class DemucsVoiceRemover:
             len(self._recent_sound) // OUR_SAMPLES,
         )
         begin, end = first_group * MODEL_SAMPLES, last_group * MODEL_SAMPLES
-        voice = voice_sound[0][:, begin:end] + frequencies_to_sound(
-            voice_frequencies[0], begin, end
-        )
+        voice = frequencies_to_sound(voice_frequencies, begin, end)
         converted = resample_poly(voice, OUR_SAMPLES, MODEL_SAMPLES, axis=1)
         offset = start - first_group * OUR_SAMPLES
-        result: Samples = (converted[:, offset : offset + length] * scale).T.astype(np.float32)
+        result: Samples = converted[:, offset : offset + length].T.astype(np.float32)
+        return result
+
+    def _voice_filter(self, frequencies: NDArray[np.complex64]) -> NDArray[np.complex64]:
+        """Return by how much to multiply each frequency to keep only the voice."""
+        # The model takes left and right side by side, each as a real and an imaginary part.
+        given = np.ascontiguousarray(frequencies.transpose(1, 2, 0)).view(np.float32)
+        [answer] = self._session.run(None, {"frequencies": given.reshape(1, len(given), -1)})
+        parts = np.ascontiguousarray(answer, np.float32).view(np.complex64)
+        result: NDArray[np.complex64] = parts.reshape(len(given), -1, CHANNELS).transpose(2, 0, 1)
         return result

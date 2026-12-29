@@ -15,7 +15,6 @@ from autodub.audio.messages import (
     EngineReady,
     EngineStatus,
     HeardSound,
-    HurrySpeech,
     PlaySpeech,
     SetBypass,
     StartDubbing,
@@ -96,7 +95,6 @@ class DubbingPipeline:
             self._pace,
             self._settings.speech,
             self._play,
-            self._hurry,
         )
         self._wait_for_audio_engine()
         threading.Thread(target=self._handle_audio_events, name="events", daemon=True).start()
@@ -178,9 +176,6 @@ class DubbingPipeline:
 
     def _play(self, speech: Samples, overlap_seconds: float, line_began_at: float | None) -> None:
         self._audio.send(PlaySpeech(speech, overlap_seconds, line_began_at))
-
-    def _hurry(self, factor: float) -> None:
-        self._audio.send(HurrySpeech(factor))
 
     def _wait_for_audio_engine(self) -> None:
         deadline = time.monotonic() + LONGEST_LOADING_SECONDS

@@ -18,7 +18,7 @@ class VoiceRemovalSettings:
 
     # How much new sound is separated at a time. The shortest that the computer keeps up with is
     # used: a shorter one means less delay, but more work for the graphics card.
-    step_choices_ms: tuple[int, int, int] = (100, 150, 200)
+    step_choices_ms: tuple[int, int] = (150, 200)
     crossfade_ms: int = 10
     # Where nobody speaks, the sound is left as it was. Somebody speaks where the voice found is
     # louder than this, and louder than this share of the whole sound.
@@ -33,7 +33,8 @@ class VoiceRemovalSettings:
 class MixerSettings:
     """Loudness of each part of the sound, where 1.0 is unchanged."""
 
-    background_level: float = 1.0
+    # A little lower all the time, so that the English is clear without the music moving.
+    background_level: float = 0.75
     dub_level: float = 1.0
     original_voice_level: float = 0.0
     safety_buffer_ms: int = 40
@@ -66,7 +67,7 @@ class SpeechSettings:
     # Follow the playback speed of the video. The manual speed is used when this is off.
     automatic_speed: bool = True
     manual_speed: float = 1.5
-    fastest_catch_up: float = 1.25
+    fastest_catch_up: float = 1.35
     longest_waiting_lines: int = 2
     latest_start_seconds: float = 2.0
 

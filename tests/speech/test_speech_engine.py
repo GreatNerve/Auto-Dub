@@ -59,8 +59,19 @@ def test_cuts_silence_around_a_line_but_not_inside() -> None:
     silence = np.zeros(SAMPLE_RATE // 5, np.float32)
     word = np.full(SAMPLE_RATE // 10, 0.1, np.float32)
     line = _without_silent_ends(np.concatenate([silence, word, silence, word, silence]))
-    assert 0.4 <= len(line) / SAMPLE_RATE < 0.43
+    assert 0.4 <= len(line) / SAMPLE_RATE < 0.47
     assert len(_without_silent_ends(silence)) == len(silence)
+
+
+def test_a_line_begins_and_ends_softly() -> None:
+    silence = np.zeros(SAMPLE_RATE // 5, np.float32)
+    hiss = np.full(SAMPLE_RATE // 5, 0.004, np.float32)
+    word = np.full(SAMPLE_RATE // 10, 0.1, np.float32)
+    line = _without_silent_ends(np.concatenate([silence, hiss, word, hiss, silence]))
+    # The quiet end of the last sound is kept, but fades away.
+    assert line[0] == line[-1] == 0
+    assert np.abs(np.diff(line[-2000:])).max() < 0.001
+    assert (line == word[0]).sum() == len(word)
 
 
 def level_after_clear_tone(hertz: float) -> float:

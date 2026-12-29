@@ -8,7 +8,7 @@ from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_sub
 
 PROJECT = Path(SPECPATH).parent
 # Downloads that the other files in models/ are made from.
-MODELS_NOT_NEEDED = {"htdemucs-955717e8.safetensors", "kokoro-v1.0.onnx"}
+MODELS_NOT_NEEDED = {"melband-roformer-small.ckpt", "kokoro-v1.0.onnx"}
 
 datas = [
     (str(PROJECT / "LICENSE"), "."),

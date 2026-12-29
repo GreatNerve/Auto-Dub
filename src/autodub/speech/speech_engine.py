@@ -27,7 +27,7 @@ SPEECH_LOUDNESS = 0.11
 LOUDEST_SAMPLE = 0.95
 # Quieter than this share of the usual loudness, speech has not begun yet or is over.
 SILENT_SHARE = 0.06
-KEPT_SILENCE_MS = 10
+KEPT_BEFORE_MS, KEPT_AFTER_MS = 10, 50
 # The voices sound duller than film voices: 3 to 10 dB less above 1,000 Hz than the actors in a
 # real episode. Without this they seem to be behind a curtain while the music is not.
 MUFFLED_ABOVE_HZ = 1500
@@ -98,12 +98,16 @@ def _clear_tone(speech: Samples) -> Samples:
 
 
 def _without_silent_ends(speech: Samples) -> Samples:
-    """Cut the silence before and after a line, as it would delay this line and the next."""
+    """Cut the silence around a line, as it would delay the next, and fade its ends."""
     loud = np.flatnonzero(np.abs(speech) > SPEECH_LOUDNESS * SILENT_SHARE)
     if not len(loud):
         return speech
-    kept = milliseconds_to_samples(KEPT_SILENCE_MS)
-    return speech[max(0, loud[0] - kept) : loud[-1] + kept]
+    before = min(int(loud[0]), milliseconds_to_samples(KEPT_BEFORE_MS))
+    line = speech[loud[0] - before : loud[-1] + 1 + milliseconds_to_samples(KEPT_AFTER_MS)].copy()
+    after = len(line) - (loud[-1] - loud[0] + 1) - before
+    line[:before] *= np.linspace(0, 1, before, dtype=np.float32)
+    line[len(line) - after :] *= np.linspace(1, 0, after, dtype=np.float32)
+    return line
 
 
 def _even_loudness(speech: Samples) -> Samples:

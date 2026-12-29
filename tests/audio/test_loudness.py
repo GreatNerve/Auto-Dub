@@ -55,7 +55,7 @@ def line_level(voices: VoiceLoudness, original: float, began_at: float = 10.0) -
 
 
 @pytest.mark.parametrize(
-    ("original", "lowest", "highest"), [(0.06, 0.040, 0.048), (0.028, 0.024, 0.027)]
+    ("original", "lowest", "highest"), [(0.047, 0.036, 0.040), (0.034, 0.028, 0.031)]
 )
 def test_a_line_follows_how_loud_it_was_spoken(
     original: float, lowest: float, highest: float
@@ -67,7 +67,7 @@ def test_a_usual_line_stays_at_the_loudness_of_the_scene() -> None:
     assert line_level(after_usual_lines(), 0.04) == pytest.approx(USUAL, rel=0.03)
 
 
-@pytest.mark.parametrize(("original", "decibels"), [(0.3, 6), (0.005, -5)])
+@pytest.mark.parametrize(("original", "decibels"), [(0.3, 2), (0.005, -2)])
 def test_a_line_never_leaves_the_scene_far(original: float, decibels: float) -> None:
     level = line_level(after_usual_lines(), original)
     assert level == pytest.approx(USUAL * 10 ** (decibels / 20), rel=0.05)

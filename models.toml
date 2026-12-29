@@ -1,11 +1,11 @@
 # Every model file the app uses. The app refuses a file whose checksum does not match.
 
 [voice_remover]
-file = "htdemucs-vocals-fp16.onnx"
-version = "HT-Demucs v4 (955717e8), vocals only, 2 s, made with tools/export_voice_remover.py"
-source = "https://huggingface.co/adefossez/HTDemucs/resolve/main/955717e8.safetensors"
+file = "melband-roformer-small-fp16.onnx"
+version = "Mel-Band RoFormer small, vocals, 1 s, made with tools/export_voice_remover.py"
+source = "https://huggingface.co/Aname-Tommy/Mel_Band_Roformer_small/resolve/main/mel_band_roformer_small.ckpt"
 licence = "MIT"
-sha256 = "9d8b32126465400082d65c5d6bd498624a5749137d92ef0adf92bee85ba3f056"
+sha256 = "00dc488f49db7ec4b7b6d0b01dbe33945297c3867cede85769c8b69bc0e4f7b4"
 
 [speech_model]
 file = "kokoro-v1.0-acting.onnx"

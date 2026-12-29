@@ -7,8 +7,6 @@ from collections import deque
 
 import numpy as np
 
-from autodub.audio.background_level import BackgroundLevel
-from autodub.audio.loudness import loudness
 from autodub.audio.room import Room
 from autodub.audio.sound import (
     CHANNELS,
@@ -18,7 +16,6 @@ from autodub.audio.sound import (
     milliseconds_to_samples,
     samples_to_milliseconds,
 )
-from autodub.audio.tempo import change_tempo
 from autodub.settings import MixerSettings
 
 SPLICE_MS = 5
@@ -85,7 +82,6 @@ class Mixer:
         self._original = SoundBuffer(2 * CHANNELS)
         self._speech = SoundBuffer(1)
         self._room = Room()
-        self._background_level = BackgroundLevel()
         self._levels = self._wanted_levels(bypass=False)
         self._bypass = False
         self._playing = False
@@ -95,11 +91,12 @@ class Mixer:
     def use_step(self, step_samples: int) -> None:
         """Expect original sound this much at a time from now on."""
         with self._lock:
+            # Shorter steps need less sound waiting; otherwise the delay would stay as it was.
+            self._original.skip(self._step_samples - step_samples)
             self._step_samples = step_samples
 
     def add_original(self, sound: SeparatedSound) -> None:
         """Queue the next step of separated original sound."""
-        self._background_level.hear_background(sound.background * self._settings.background_level)
         with self._lock:
             safety = self._safety_samples()
             if not self._playing:
@@ -113,7 +110,6 @@ class Mixer:
 
     def add_speech(self, speech: Samples, overlap_seconds: float = 0.0) -> None:
         """Queue English speech, starting shortly before the speech still waiting ends."""
-        self._background_level.make_room_for(loudness(speech) * self._settings.dub_level)
         with self._lock:
             if self._bypass:
                 return
@@ -126,12 +122,6 @@ class Mixer:
             mixed[: len(waiting)] = waiting
             mixed[start : start + len(speech)] += speech.reshape(-1, 1)
             self._speech.push(mixed)
-
-    def hurry_speech(self, factor: float) -> None:
-        """Speed up the speech still waiting, to make room for the next line."""
-        with self._lock:
-            waiting = self._speech.pull(self._speech.available)
-            self._speech.push(change_tempo(waiting[:, 0], factor).reshape(-1, 1))
 
     def change_settings(self, settings: MixerSettings) -> None:
         """Use new levels and timing."""
@@ -159,7 +149,6 @@ class Mixer:
             self._original.clear()
             self._speech.clear()
             self._room.clear()
-            self._background_level.reset()
             self._playing = False
             self._speech_is_held = False
 
@@ -189,13 +178,9 @@ class Mixer:
         voice = np.zeros(sample_count, np.float32)
         voice[: len(speech)] = speech[:, 0] * levels[: len(speech), 2]
         output = self._room.place(voice)
-        before, after = self._background_level.next_levels(sample_count, len(speech) > 0)
         if bypass:
-            after = 1.0
             self._room.clear()
-            self._background_level.reset()
-        background_levels = levels[:, :1] * (before + (after - before) * glide)
-        output[: len(original)] += original[:, :CHANNELS] * background_levels[: len(original)]
+        output[: len(original)] += original[:, :CHANNELS] * levels[: len(original), :1]
         output[: len(original)] += original[:, CHANNELS:] * levels[: len(original), 1:2]
         return np.clip(output, -1, 1) if bypass else soften_peaks(output)
 
