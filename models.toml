@@ -2,10 +2,10 @@
 
 [voice_remover]
 file = "htdemucs-vocals-fp16.onnx"
-version = "HT-Demucs v4 (955717e8), vocals only, 4 s, made with tools/export_voice_remover.py"
+version = "HT-Demucs v4 (955717e8), vocals only, 2 s, made with tools/export_voice_remover.py"
 source = "https://huggingface.co/adefossez/HTDemucs/resolve/main/955717e8.safetensors"
 licence = "MIT"
-sha256 = "e9b0a6fac3623ac58e44c39db9cb3f9b6688b10d7e252d556cb0dea7ea026a8b"
+sha256 = "9d8b32126465400082d65c5d6bd498624a5749137d92ef0adf92bee85ba3f056"
 
 [speech_model]
 file = "kokoro-v1.0.onnx"

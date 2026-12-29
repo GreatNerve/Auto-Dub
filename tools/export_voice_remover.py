@@ -30,7 +30,7 @@ import torch
 from demucs.hf import load_safetensors_model
 from onnxruntime.transformers.float16 import convert_float_to_float16
 
-CONTEXT_SAMPLES = 176_400  # Four seconds, as in ``autodub.audio.voice_remover``.
+CONTEXT_SAMPLES = 88_200  # Two seconds, as in ``autodub.audio.voice_remover``.
 
 
 class FrequencyFreeDemucs(torch.nn.Module):

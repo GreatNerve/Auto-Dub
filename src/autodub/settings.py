@@ -16,7 +16,9 @@ SETTINGS_FILE = SETTINGS_FOLDER / "settings.json"
 class VoiceRemovalSettings:
     """How the original voices are separated from the music and effects."""
 
-    step_ms: int = 200
+    # How much new sound is separated at a time. The shortest that the computer keeps up with is
+    # used: a shorter one means less delay, but more work for the graphics card.
+    step_choices_ms: tuple[int, int, int] = (100, 150, 200)
     crossfade_ms: int = 10
 
 
