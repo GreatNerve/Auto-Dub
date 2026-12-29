@@ -58,7 +58,7 @@ class Narrator:
         voices: VoiceSource,
         pace: SpeechPace,
         settings: SpeechSettings,
-        play: Callable[[Samples, float], None],
+        play: Callable[[Samples, float, float | None], None],
         hurry: Callable[[float], None],
     ) -> None:
         """Start the background thread."""
@@ -149,7 +149,7 @@ class Narrator:
             speech = change_tempo(speech, catch_up)
             self._speech_ends_at = now + max(rest_seconds, wait_seconds + len(speech) / SAMPLE_RATE)
             self._is_hurried = False
-            self._play(speech, overlap)
+            self._play(speech, overlap, line.appeared_at if self._settings.follow_acting else None)
         self.last_start_delay_ms = (time.time() - line.appeared_at + wait_seconds) * 1000
         self.last_speed = speed * catch_up
         self.last_voice = voice

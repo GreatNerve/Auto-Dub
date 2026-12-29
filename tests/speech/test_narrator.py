@@ -55,7 +55,7 @@ def test_a_fast_line_is_not_sped_up_again_after_the_engine() -> None:
         FakeVoices(),
         SpeechPace(settings),
         settings,
-        lambda speech, _overlap: played.append(speech),
+        lambda speech, _overlap, _began_at: played.append(speech),
         lambda _factor: None,
     )
     narrator.say(SubtitleLine("quick", time.time()))
@@ -72,7 +72,7 @@ def test_drops_the_oldest_waiting_lines() -> None:
         FakeVoices(),
         SpeechPace(settings),
         settings,
-        lambda _speech, _overlap: played.set(),
+        lambda _speech, _overlap, _began_at: played.set(),
         lambda _factor: None,
     )
     narrator.say(SubtitleLine("first", time.time()))
@@ -104,7 +104,7 @@ def test_skips_a_line_that_is_far_too_late() -> None:
         FakeVoices(),
         SpeechPace(settings),
         settings,
-        lambda _speech, _overlap: played.set(),
+        lambda _speech, _overlap, _began_at: played.set(),
         lambda _factor: None,
     )
     narrator.say(SubtitleLine("long ago", time.time() - 10))
@@ -124,7 +124,7 @@ def test_a_new_line_hurries_the_last_one_only_once() -> None:
         FakeVoices(),
         SpeechPace(settings),
         settings,
-        lambda _speech, _overlap: played.set(),
+        lambda _speech, _overlap, _began_at: played.set(),
         hurried.append,
     )
     narrator.say(SubtitleLine("long line", time.time()))
@@ -147,7 +147,7 @@ def test_only_different_people_speak_at_the_same_time() -> None:
         voices,
         SpeechPace(settings),
         settings,
-        lambda _speech, overlap: overlaps.append(overlap),
+        lambda _speech, overlap, _began_at: overlaps.append(overlap),
         lambda _factor: None,
     )
     for text in ("one", "two", "three"):
@@ -156,3 +156,23 @@ def test_only_different_people_speak_at_the_same_time() -> None:
     time.sleep(1)
     narrator.close()
     assert overlaps == [0, pytest.approx(0.25, abs=0.05), 0]
+
+
+@pytest.mark.parametrize("follow_acting", [True, False])
+def test_the_start_of_a_line_is_passed_on_only_to_follow_its_acting(follow_acting: bool) -> None:
+    settings = SpeechSettings(follow_acting=follow_acting)
+    starts: list[float | None] = []
+    played = threading.Event()
+    narrator = Narrator(
+        FakeEngine(seconds=0.1),
+        FakeVoices(),
+        SpeechPace(settings),
+        settings,
+        lambda _speech, _overlap, began_at: (starts.append(began_at), played.set()),
+        lambda _factor: None,
+    )
+    line = SubtitleLine("hello", time.time())
+    narrator.say(line)
+    assert played.wait(5)
+    narrator.close()
+    assert starts == [line.appeared_at if follow_acting else None]

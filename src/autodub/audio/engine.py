@@ -102,9 +102,11 @@ class DubbingSession:
         self._devices.join()
         self._capture.stop()
 
-    def play_speech(self, speech: Samples, overlap_seconds: float) -> None:
+    def play_speech(
+        self, speech: Samples, overlap_seconds: float, line_began_at: float | None
+    ) -> None:
         """Play English speech as loud as the voice it replaces."""
-        self._mixer.add_speech(self._voice_loudness.match(speech), overlap_seconds)
+        self._mixer.add_speech(self._voice_loudness.match(speech, line_began_at), overlap_seconds)
 
     def process_next_step(self) -> bool:
         """Pass on a finished step and begin the next. Returns False if there was nothing to do."""
@@ -114,7 +116,9 @@ class DubbingSession:
                 return False
             separated, self._separating = self._separating.result(), None
             self._mixer.add_original(separated)
-            self._voice_loudness.hear(separated.voice)
+            waiting = len(self._recorded) + self._remover.lookahead_samples
+            ended_at = time.time() - samples_to_milliseconds(waiting) / 1000
+            self._voice_loudness.hear(separated.voice, ended_at)
         step_samples = self._remover.step_samples
         if len(self._recorded) < step_samples:
             return False
@@ -260,7 +264,9 @@ class AudioEngine:
                     self._end_session()
                 case PlaySpeech():
                     if self._session is not None:
-                        self._session.play_speech(command.speech, command.overlap_seconds)
+                        self._session.play_speech(
+                            command.speech, command.overlap_seconds, command.line_began_at
+                        )
                 case HurrySpeech():
                     self._mixer.hurry_speech(command.factor)
                 case ChangeMixer():

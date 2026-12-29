@@ -193,6 +193,11 @@ class MainWindow(QMainWindow):
         character_row.addWidget(self._forget_button)
         form.addRow("Characters", character_row)
 
+        acting = QCheckBox("As loud or quiet as the original line")
+        acting.setChecked(self._settings.speech.follow_acting)
+        acting.toggled.connect(lambda on: setattr(self._settings.speech, "follow_acting", on))
+        form.addRow("Acting", acting)
+
         automatic = QCheckBox("Follow the playback speed of the video")
         automatic.setChecked(self._settings.speech.automatic_speed)
         speed = QDoubleSpinBox(suffix="x")
