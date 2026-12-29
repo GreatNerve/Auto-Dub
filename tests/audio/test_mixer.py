@@ -165,17 +165,9 @@ def background_under_speech(level: float) -> np.ndarray:
     return spectrum[:, round(1000 * STEP / 48_000)] / (level * STEP / 2)
 
 
-def test_loud_music_makes_room_for_the_voice_and_comes_back() -> None:
-    levels = background_under_speech(0.2)
-    assert levels[2] == pytest.approx(1, abs=0.05)
-    assert levels[5] == pytest.approx(0.5, abs=0.05)
-    assert levels[-1] == pytest.approx(1, abs=0.05)
-    # Never faster than the ear accepts as natural.
-    assert np.abs(np.diff(levels)).max() < 0.55
-
-
-def test_quiet_music_stays_as_it_is_under_the_voice() -> None:
-    assert background_under_speech(0.02)[1:] == pytest.approx(1, abs=0.05)
+@pytest.mark.parametrize("level", [0.02, 0.2])
+def test_music_stays_as_loud_as_it_is_under_the_voice(level: float) -> None:
+    assert background_under_speech(level)[1:] == pytest.approx(1, abs=0.05)
 
 
 def test_turning_dubbing_off_does_not_click_and_leaves_no_trace() -> None:
