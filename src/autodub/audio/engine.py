@@ -166,14 +166,11 @@ class DubbingSession:
 
     def status(self) -> EngineStatus:
         """Return the current measurements."""
-        waiting = len(self._recorded) + self._remover.lookahead_samples
         return EngineStatus(
             player_has_sound=self._player_has_sound,
             player_is_paused=self._player_is_paused,
             output_device=self._speakers.device_name,
-            total_delay_ms=samples_to_milliseconds(waiting)
-            + self._mixer.waiting_ms
-            + self._speakers.delay_ms,
+            total_delay_ms=self._delay_ms,
             separation_ms=self._separation_ms,
             late_steps=self._late_steps,
             dropouts=self._mixer.dropouts,
@@ -181,8 +178,17 @@ class DubbingSession:
         )
 
     @property
+    def _delay_ms(self) -> float:
+        """How long after it was recorded the listener hears the player's sound."""
+        waiting = len(self._recorded) + self._remover.lookahead_samples
+        return samples_to_milliseconds(waiting) + self._mixer.waiting_ms + self._speakers.delay_ms
+
+    @property
     def _player_is_paused(self) -> bool:
-        return self._silent_samples >= milliseconds_to_samples(SILENCE_WHEN_PAUSED_MS)
+        # Judged by what the listener hears, so that English goes on until the video stops for
+        # them, and through a short silence in the video itself.
+        silent_ms = samples_to_milliseconds(self._silent_samples)
+        return silent_ms >= SILENCE_WHEN_PAUSED_MS + self._delay_ms
 
     def _collect_recorded_sound(self) -> None:
         parts = [self._recorded]

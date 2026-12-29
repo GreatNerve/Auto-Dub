@@ -125,3 +125,42 @@ def test_the_audio_process_asks_windows_for_full_speed_and_stays_above_the_rest(
     engine.run_audio_engine(None, None, None, None)
     # Asking for full speed lowers the priority, so the high priority must come after it.
     assert done == ["full speed", engine.psutil.HIGH_PRIORITY_CLASS]
+
+
+def hear(session: engine.DubbingSession, milliseconds: int, level: float) -> None:
+    """Record sound as live, a packet at a time, and separate it."""
+    for _ in range(milliseconds // 10):
+        session._capture.sounds.append(sound(10, level))
+        work(session)
+        session._mixer.render(milliseconds_to_samples(10))
+
+
+@pytest.fixture
+def speech_held(session: engine.DubbingSession, monkeypatch: pytest.MonkeyPatch) -> list[bool]:
+    held = [False]
+    monkeypatch.setattr(session._mixer, "hold_speech", held.append)
+    return held
+
+
+def test_speech_goes_on_through_a_short_silence_in_the_video(
+    session: engine.DubbingSession, speech_held: list[bool]
+) -> None:
+    hear(session, 1000, 0.1)
+    hear(session, 300, 0.0)
+    hear(session, 300, 0.1)
+    assert not any(speech_held)
+
+
+def test_speech_waits_once_the_listener_has_heard_the_video_stop(
+    session: engine.DubbingSession, speech_held: list[bool]
+) -> None:
+    hear(session, 1000, 0.1)
+    # The listener is behind by the delay, so the silence reaches them that much later.
+    delay_ms = session.status().total_delay_ms
+    hear(session, 200 + int(delay_ms) // 10 * 10, 0.0)
+    assert not speech_held[-1]
+    hear(session, 100, 0.0)
+    assert speech_held[-1]
+    assert session.status().player_is_paused
+    hear(session, 10, 0.1)
+    assert not speech_held[-1]
