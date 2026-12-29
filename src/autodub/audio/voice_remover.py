@@ -19,11 +19,13 @@ from autodub.audio.sound import (
     milliseconds_to_samples,
 )
 from autodub.audio.spectrum import frequencies_to_sound, sound_to_frequencies
+from autodub.audio.voice_gate import VoiceGate
 from autodub.settings import VoiceRemovalSettings
 
 # The model runs at 44,100 samples per second: 147 for every 160 of ours.
 MODEL_SAMPLES, OUR_SAMPLES = 147, 160
-CONTEXT_SECONDS = 4
+# Must match the model, which is made for this length by tools/export_voice_remover.py.
+CONTEXT_SECONDS = 2
 # Extra samples around the wanted part, so that converting the rate does not spoil its edges.
 RATE_CONVERSION_MARGIN = 32
 # Demucs needs one full spectrum window of sound after the part it returns. With less than
@@ -33,7 +35,11 @@ SILENCE_LEVEL = 1e-4
 # The model multiplies the average squared loudness by 65,504, the largest number it can hold.
 # At a loudness of 1 that overflows for about half of all sound, so it must stay well below.
 MODEL_LOUDNESS = 0.5
-WARM_UP_STEPS = 5
+# The first runs are far slower than any later one and are not counted.
+FIRST_WARM_UP_STEPS = 5
+TIMED_WARM_UP_STEPS = 20
+# Nine steps out of ten are faster than this.
+SLOW_STEP_PERCENTILE = 90
 
 logger = logging.getLogger(__name__)
 
@@ -49,8 +55,14 @@ class VoiceRemover(Protocol):
     def lookahead_samples(self) -> int:
         """How far the returned sound lags behind the newest sound given."""
 
+    def use_step(self, step_ms: float) -> None:
+        """Expect steps of this length from now on. The sound continues without a gap."""
+
     def warm_up(self) -> float:
-        """Prepare for the first real step, and return how many milliseconds a step takes."""
+        """Prepare for the first real step, and return how many milliseconds a slow step takes."""
+
+    def wake(self) -> None:
+        """Run once without using the result, as the first run after a pause is very slow."""
 
     def separate(self, step: Samples) -> SeparatedSound:
         """Take the next step and return the separated sound."""
@@ -73,12 +85,13 @@ class DemucsVoiceRemover:
             str(model_path), options, providers=[graphics_card, "CPUExecutionProvider"]
         )
 
-        self._step = milliseconds_to_samples(settings.step_ms)
+        self._step = milliseconds_to_samples(settings.step_choices_ms[0])
         self._crossfade = milliseconds_to_samples(settings.crossfade_ms)
         self._lookahead = milliseconds_to_samples(MODEL_LOOKAHEAD_MS) + self._crossfade
         self._recent_sound = np.zeros((CONTEXT_SECONDS * SAMPLE_RATE, CHANNELS), np.float32)
         self._previous_voice_tail = np.zeros((self._crossfade, CHANNELS), np.float32)
         self._fade_in = np.linspace(0, 1, self._crossfade, dtype=np.float32)[:, None]
+        self._gate = VoiceGate(settings)
 
     @property
     def step_samples(self) -> int:
@@ -90,35 +103,60 @@ class DemucsVoiceRemover:
         """How far the returned sound lags behind the newest sound given."""
         return self._lookahead
 
+    def use_step(self, step_ms: float) -> None:
+        """Expect steps of this length from now on. The sound continues without a gap."""
+        self._step = milliseconds_to_samples(step_ms)
+
     def warm_up(self) -> float:
-        """Run a few times on noise, and return how many milliseconds one step takes."""
+        """Run on noise at the live rate, and return how many milliseconds a slow step takes.
+
+        Without the pauses between steps the graphics card would run at its full clock and look
+        faster than it is when live.
+        """
         noise = np.random.default_rng(0).normal(0, 0.1, (self._step, CHANNELS)).astype(np.float32)
+        step_seconds = self._step / SAMPLE_RATE
         durations = []
-        for _ in range(WARM_UP_STEPS):
+        for _ in range(FIRST_WARM_UP_STEPS + TIMED_WARM_UP_STEPS):
             started = time.perf_counter()
             self.separate(noise)
-            durations.append((time.perf_counter() - started) * 1000)
+            taken = time.perf_counter() - started
+            durations.append(taken * 1000)
+            time.sleep(max(0.0, step_seconds - taken))
         self._recent_sound[:] = 0
         self._previous_voice_tail[:] = 0
-        return min(durations)
+        self._gate.forget()
+        return float(np.percentile(durations[FIRST_WARM_UP_STEPS:], SLOW_STEP_PERCENTILE))
+
+    def wake(self) -> None:
+        """Run once without using the result, as the first run after a pause is very slow."""
+        kept = self._recent_sound, self._previous_voice_tail
+        noise = np.random.default_rng(0).normal(0, 0.1, (self._step, CHANNELS))
+        self.separate(noise.astype(np.float32))
+        self._recent_sound, self._previous_voice_tail = kept
+        self._gate.forget()
 
     def separate(self, step: Samples) -> SeparatedSound:
         """Take the next step and return the separated sound."""
         original = self._advance(step)
+        start = self._output_start()
+        # The voice is also estimated in the sound that follows, to hear a word coming.
+        voice = self._estimate_voice(start, len(self._recent_sound) - start)
         # The crossfade part is separated twice, now and at the next step, and blended.
-        voice = self._estimate_voice(self._output_start(), self._step + self._crossfade)
-        blended = voice[: self._step].copy()
-        blended[: self._crossfade] = (
-            self._fade_in * blended[: self._crossfade]
+        next_tail = voice[self._step : self._step + self._crossfade].copy()
+        voice[: self._crossfade] = (
+            self._fade_in * voice[: self._crossfade]
             + (1 - self._fade_in) * self._previous_voice_tail
         )
-        self._previous_voice_tail = voice[self._step :].copy()
-        return SeparatedSound(background=original - blended, voice=blended)
+        self._previous_voice_tail = next_tail
+        levels = self._gate.levels(self._recent_sound[start:], voice, self._step)
+        taken = voice[: self._step] * levels[:, None]
+        return SeparatedSound(background=original - taken, voice=taken)
 
     def pass_through(self, step: Samples) -> SeparatedSound:
         """Take the next step but return its sound unseparated, which costs no time."""
         original = self._advance(step)
         self._previous_voice_tail[:] = 0
+        self._gate.forget()
         return SeparatedSound(background=original, voice=np.zeros_like(original))
 
     def _output_start(self) -> int:

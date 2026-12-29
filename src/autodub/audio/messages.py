@@ -26,6 +26,8 @@ class PlaySpeech:
 
     speech: Samples
     overlap_seconds: float = 0.0
+    # When the subtitle appeared, to be as loud as that line was. None for the usual loudness.
+    line_began_at: float | None = None
 
 
 @dataclass(frozen=True)

@@ -38,7 +38,7 @@ Small, specialised models work together, all on your own computer:
 | Telling women from men | [CED](https://github.com/RicherMans/CED) | Apache 2.0 |
 | Speaking English | [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) | Apache 2.0 |
 
-On a laptop with an RTX 3050, a line is typically spoken about a second after its subtitle appears. Music and effects run about half a second behind the picture.
+On a laptop with an RTX 3050, a line is typically spoken about a second after its subtitle appears. Music and effects run about 0.4 seconds behind the picture.
 
 ## Get started
 

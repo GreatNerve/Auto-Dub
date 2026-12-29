@@ -12,6 +12,7 @@ from typing import Protocol
 from autodub.audio.sound import SAMPLE_RATE, Samples
 from autodub.audio.tempo import change_tempo
 from autodub.settings import SpeechSettings
+from autodub.speech.delivery import NEUTRAL, Delivery
 from autodub.speech.pace import SpeechPace
 from autodub.speech.speech_engine import SpeechEngine
 from autodub.subtitle_line import SubtitleLine
@@ -48,6 +49,9 @@ class VoiceSource(Protocol):
     def choose(self, line: SubtitleLine) -> str:
         """Return the voice for a line that has just started."""
 
+    def delivery(self) -> Delivery:
+        """Return how to act the line for which a voice was chosen last."""
+
 
 class Narrator:
     """Turns lines into speech in the background and passes the sound on."""
@@ -58,7 +62,7 @@ class Narrator:
         voices: VoiceSource,
         pace: SpeechPace,
         settings: SpeechSettings,
-        play: Callable[[Samples, float], None],
+        play: Callable[[Samples, float, float | None], None],
         hurry: Callable[[float], None],
     ) -> None:
         """Start the background thread."""
@@ -135,7 +139,8 @@ class Narrator:
     def _speak(self, line: SubtitleLine) -> None:
         speed = self._pace.speed(line.text)
         voice = self._voices.choose(line)
-        speech = self._engine.speak(line.text, voice, speed)
+        delivery = self._voices.delivery() if self._settings.follow_acting else NEUTRAL
+        speech = self._engine.speak(line.text, voice, speed, delivery)
 
         with self._changed:
             now = time.monotonic()
@@ -149,7 +154,7 @@ class Narrator:
             speech = change_tempo(speech, catch_up)
             self._speech_ends_at = now + max(rest_seconds, wait_seconds + len(speech) / SAMPLE_RATE)
             self._is_hurried = False
-            self._play(speech, overlap)
+            self._play(speech, overlap, line.appeared_at if self._settings.follow_acting else None)
         self.last_start_delay_ms = (time.time() - line.appeared_at + wait_seconds) * 1000
         self.last_speed = speed * catch_up
         self.last_voice = voice

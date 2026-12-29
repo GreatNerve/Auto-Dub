@@ -16,8 +16,17 @@ SETTINGS_FILE = SETTINGS_FOLDER / "settings.json"
 class VoiceRemovalSettings:
     """How the original voices are separated from the music and effects."""
 
-    step_ms: int = 200
+    # How much new sound is separated at a time. The shortest that the computer keeps up with is
+    # used: a shorter one means less delay, but more work for the graphics card.
+    step_choices_ms: tuple[int, int, int] = (100, 150, 200)
     crossfade_ms: int = 10
+    # Where nobody speaks, the sound is left as it was. Somebody speaks where the voice found is
+    # louder than this, and louder than this share of the whole sound.
+    quietest_voice: float = 0.001
+    quietest_voice_share: float = 0.02
+    # A voice is already taken out this long before it starts and still this long after it ends.
+    voice_look_ahead_ms: int = 100
+    voice_hold_ms: int = 300
 
 
 @dataclass
@@ -49,6 +58,8 @@ class SpeechSettings:
     """Which voices speak and how fast."""
 
     voice_for_each_character: bool = True
+    # Speak each line as loud and as high as the original was. Off: every line sounds alike.
+    follow_acting: bool = True
     accent: str = "American"
     male_voice: str = "am_michael"
     female_voice: str = "af_heart"

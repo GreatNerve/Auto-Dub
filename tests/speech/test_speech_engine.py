@@ -1,8 +1,10 @@
 import numpy as np
 import pytest
 
-from autodub.audio.sound import SAMPLE_RATE
+from autodub.audio.sound import SAMPLE_RATE, Samples
 from autodub.model_store import ModelStore
+from autodub.speech.delivery import Delivery
+from autodub.speech.manner import measure_manner
 from autodub.speech.speech_engine import (
     KokoroSpeechEngine,
     _clear_tone,
@@ -24,6 +26,29 @@ def test_speaks_as_fast_as_asked(engine: KokoroSpeechEngine, voice: str) -> None
     assert 2 < normal / SAMPLE_RATE < 5
     assert 0.4 < double / normal < 0.7
     assert 0.65 < fastest / double < 0.85
+
+
+def test_the_model_never_speaks_so_fast_that_words_get_lost(
+    engine: KokoroSpeechEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = []
+
+    def create(sounds: str, voice: str, speed: float, is_phonemes: bool) -> tuple[Samples, int]:
+        asked.append(speed)
+        return np.zeros(SAMPLE_RATE, np.float32), SAMPLE_RATE
+
+    monkeypatch.setattr(engine._model, "create", create)
+    for speed in (1.05, 2.1):
+        engine.speak(LINE, "af_heart", speed)
+    assert asked == [1.05, 1.4]
+
+
+def test_a_delivery_raises_the_voice_for_that_line_only(engine: KokoroSpeechEngine) -> None:
+    plain = measure_manner(engine.speak(LINE, "af_heart", 1.0))
+    raised = measure_manner(engine.speak(LINE, "af_heart", 1.0, Delivery(pitch_scale=1.1)))
+    after = measure_manner(engine.speak(LINE, "af_heart", 1.0))
+    assert raised.pitch_hz / plain.pitch_hz == pytest.approx(1.1, abs=0.04)
+    assert after.pitch_hz == pytest.approx(plain.pitch_hz, rel=0.02)
 
 
 def test_survives_a_line_without_words(engine: KokoroSpeechEngine) -> None:

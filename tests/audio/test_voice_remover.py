@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from autodub.audio.sound import SAMPLE_RATE
+from autodub.audio.sound import SAMPLE_RATE, samples_to_milliseconds
 from autodub.audio.voice_remover import DemucsVoiceRemover
 from autodub.model_store import ModelStore
 from autodub.settings import VoiceRemovalSettings
@@ -25,6 +25,16 @@ def test_both_parts_add_up_to_the_original_without_gaps(remover: DemucsVoiceRemo
     assert rebuilt[delay:] == pytest.approx(sound[: len(rebuilt) - delay], abs=1e-5)
 
 
+def test_sound_without_a_voice_is_left_exactly_as_it_was(remover: DemucsVoiceRemover) -> None:
+    remover.warm_up()
+    moments = np.arange(2 * SAMPLE_RATE) / SAMPLE_RATE
+    melody = 0.2 * np.sin(2 * np.pi * 330 * moments) + 0.1 * np.sin(2 * np.pi * 495 * moments)
+    sound = np.column_stack([melody, melody * 0.7]).astype(np.float32)
+    step = remover.step_samples
+    parts = [remover.separate(sound[i : i + step]) for i in range(0, len(sound), step)]
+    assert not np.concatenate([part.voice for part in parts])[SAMPLE_RATE:].any()
+
+
 def test_letting_sound_through_keeps_it_unchanged(remover: DemucsVoiceRemover) -> None:
     remover.warm_up()
     noise = np.random.default_rng(1).normal(0, 0.1, (remover.step_samples * 3, 2))
@@ -33,6 +43,36 @@ def test_letting_sound_through_keeps_it_unchanged(remover: DemucsVoiceRemover) -
     rebuilt = np.concatenate([part.background for part in parts])
     delay = remover.lookahead_samples
     assert rebuilt[delay:] == pytest.approx(sound[: len(rebuilt) - delay])
+
+
+def test_the_step_length_can_change_without_a_gap(remover: DemucsVoiceRemover) -> None:
+    remover.warm_up()
+    noise = np.random.default_rng(2).normal(0, 0.1, (SAMPLE_RATE, 2)).astype(np.float32)
+    short, position, parts = remover.step_samples, 0, []
+    try:
+        for step_ms in (100, 100, 200, 100):
+            remover.use_step(step_ms)
+            parts.append(remover.pass_through(noise[position : position + remover.step_samples]))
+            position += remover.step_samples
+    finally:
+        remover.use_step(samples_to_milliseconds(short))
+    rebuilt = np.concatenate([part.background for part in parts])
+    delay = remover.lookahead_samples
+    assert rebuilt[delay:] == pytest.approx(noise[: len(rebuilt) - delay])
+
+
+def test_waking_the_graphics_card_leaves_no_trace_in_the_sound(
+    remover: DemucsVoiceRemover,
+) -> None:
+    remover.warm_up()
+    noise = np.random.default_rng(3).normal(0, 0.1, (remover.step_samples * 3, 2))
+    first, second, third = np.split(noise.astype(np.float32), 3)
+    remover.pass_through(first)
+    remover.pass_through(second)
+    remover.wake()
+    delay = remover.lookahead_samples
+    rebuilt = remover.pass_through(third).background
+    assert rebuilt == pytest.approx(noise[-len(third) - delay : -delay], abs=1e-6)
 
 
 def test_no_pitch_overflows_the_model(remover: DemucsVoiceRemover) -> None:

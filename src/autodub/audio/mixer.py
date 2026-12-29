@@ -92,6 +92,11 @@ class Mixer:
         self._speech_is_held = False
         self.dropouts = 0
 
+    def use_step(self, step_samples: int) -> None:
+        """Expect original sound this much at a time from now on."""
+        with self._lock:
+            self._step_samples = step_samples
+
     def add_original(self, sound: SeparatedSound) -> None:
         """Queue the next step of separated original sound."""
         self._background_level.hear_background(sound.background * self._settings.background_level)

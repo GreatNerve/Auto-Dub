@@ -44,7 +44,9 @@ from autodub.audio.sound import (
     samples_to_milliseconds,
 )
 from autodub.audio.speakers import FollowingSpeakers
+from autodub.audio.step_length import StepLength
 from autodub.audio.voice_remover import DemucsVoiceRemover, VoiceRemover
+from autodub.full_speed import run_at_full_speed
 from autodub.log_file import log_to_file
 from autodub.settings import Settings
 
@@ -58,7 +60,7 @@ STATUS_SECONDS = 1.0
 IDLE_WAIT_SECONDS = 0.003
 IDLE_COMMAND_WAIT_SECONDS = 1.0
 # With this much sound waiting, voice removal has fallen behind and steps are let through.
-MOST_WAITING_STEPS = 3
+MOST_WAITING_MS = 600
 
 logger = logging.getLogger(__name__)
 
@@ -66,10 +68,17 @@ logger = logging.getLogger(__name__)
 class DubbingSession:
     """Everything that exists only while a player is being dubbed."""
 
-    def __init__(self, player_process_id: int, remover: VoiceRemover, mixer: Mixer) -> None:
+    def __init__(
+        self,
+        player_process_id: int,
+        remover: VoiceRemover,
+        mixer: Mixer,
+        step_length: StepLength,
+    ) -> None:
         """Prepare to dub the given player."""
         self._remover = remover
         self._mixer = mixer
+        self._step_length = step_length
         self._volume = PlayerVolume(player_process_id, VolumeRecord())
         self._capture = PlayerCapture(player_process_id)
         self._speakers = FollowingSpeakers(mixer.render)
@@ -93,6 +102,8 @@ class DubbingSession:
         self._devices.start()
         self._devices_ready.wait(LONGEST_DEVICE_START_SECONDS)
         time.sleep(SETTLE_AFTER_HIDING_SECONDS)
+        # Otherwise the first real step takes several times as long as the later ones.
+        self._remover.wake()
         self._capture.start()
 
     def stop(self) -> None:
@@ -102,9 +113,11 @@ class DubbingSession:
         self._devices.join()
         self._capture.stop()
 
-    def play_speech(self, speech: Samples, overlap_seconds: float) -> None:
+    def play_speech(
+        self, speech: Samples, overlap_seconds: float, line_began_at: float | None
+    ) -> None:
         """Play English speech as loud as the voice it replaces."""
-        self._mixer.add_speech(self._voice_loudness.match(speech), overlap_seconds)
+        self._mixer.add_speech(self._voice_loudness.match(speech, line_began_at), overlap_seconds)
 
     def process_next_step(self) -> bool:
         """Pass on a finished step and begin the next. Returns False if there was nothing to do."""
@@ -114,17 +127,28 @@ class DubbingSession:
                 return False
             separated, self._separating = self._separating.result(), None
             self._mixer.add_original(separated)
-            self._voice_loudness.hear(separated.voice)
+            waiting = len(self._recorded) + self._remover.lookahead_samples
+            ended_at = time.time() - samples_to_milliseconds(waiting) / 1000
+            self._voice_loudness.hear(separated.voice, ended_at)
+            self._lengthen_steps_if_too_slow()
         step_samples = self._remover.step_samples
         if len(self._recorded) < step_samples:
             return False
         step, self._recorded = self._recorded[:step_samples], self._recorded[step_samples:]
-        if len(self._recorded) >= MOST_WAITING_STEPS * step_samples:
+        if len(self._recorded) >= milliseconds_to_samples(MOST_WAITING_MS):
             self._late_steps += 1
             self._mixer.add_original(self._remover.pass_through(step))
             return True
         self._separating = self._separator.submit(self._separate, step)
         return True
+
+    def _lengthen_steps_if_too_slow(self) -> None:
+        """Take longer steps if this computer turns out too slow, for example with a video."""
+        if self._step_length.became_longer_after(self._separation_ms):
+            step_ms = self._step_length.step_ms
+            logger.warning("Voice removal is too slow; separating %d ms at a time", step_ms)
+            self._remover.use_step(step_ms)
+            self._mixer.use_step(self._remover.step_samples)
 
     @property
     def is_separating(self) -> bool:
@@ -146,14 +170,11 @@ class DubbingSession:
 
     def status(self) -> EngineStatus:
         """Return the current measurements."""
-        waiting = len(self._recorded) + self._remover.lookahead_samples
         return EngineStatus(
             player_has_sound=self._player_has_sound,
             player_is_paused=self._player_is_paused,
             output_device=self._speakers.device_name,
-            total_delay_ms=samples_to_milliseconds(waiting)
-            + self._mixer.waiting_ms
-            + self._speakers.delay_ms,
+            total_delay_ms=self._delay_ms,
             separation_ms=self._separation_ms,
             late_steps=self._late_steps,
             dropouts=self._mixer.dropouts,
@@ -161,8 +182,17 @@ class DubbingSession:
         )
 
     @property
+    def _delay_ms(self) -> float:
+        """How long after it was recorded the listener hears the player's sound."""
+        waiting = len(self._recorded) + self._remover.lookahead_samples
+        return samples_to_milliseconds(waiting) + self._mixer.waiting_ms + self._speakers.delay_ms
+
+    @property
     def _player_is_paused(self) -> bool:
-        return self._silent_samples >= milliseconds_to_samples(SILENCE_WHEN_PAUSED_MS)
+        # Judged by what the listener hears, so that English goes on until the video stops for
+        # them, and through a short silence in the video itself.
+        silent_ms = samples_to_milliseconds(self._silent_samples)
+        return silent_ms >= SILENCE_WHEN_PAUSED_MS + self._delay_ms
 
     def _collect_recorded_sound(self) -> None:
         parts = [self._recorded]
@@ -213,9 +243,16 @@ class AudioEngine:
         self._commands = commands
         self._events = events
         self._remover = DemucsVoiceRemover(model_path, settings.voice_removal)
-        self._is_fast_enough = self._remover.warm_up() < settings.voice_removal.step_ms
+        self._step_length = StepLength(settings.voice_removal.step_choices_ms)
+        self._is_fast_enough = self._step_length.choose(self._time_slow_step)
+        self._remover.use_step(self._step_length.step_ms)
+        logger.info("Separating %d ms at a time", self._step_length.step_ms)
         self._mixer = Mixer(settings.mixer, self._remover.step_samples)
         self._session: DubbingSession | None = None
+
+    def _time_slow_step(self, step_ms: int) -> float:
+        self._remover.use_step(step_ms)
+        return self._remover.warm_up()
 
     def run(self) -> None:
         """Work until told to quit."""
@@ -260,7 +297,9 @@ class AudioEngine:
                     self._end_session()
                 case PlaySpeech():
                     if self._session is not None:
-                        self._session.play_speech(command.speech, command.overlap_seconds)
+                        self._session.play_speech(
+                            command.speech, command.overlap_seconds, command.line_began_at
+                        )
                 case HurrySpeech():
                     self._mixer.hurry_speech(command.factor)
                 case ChangeMixer():
@@ -272,7 +311,7 @@ class AudioEngine:
 
     def _start_session(self, player_process_id: int) -> None:
         self._end_session()
-        session = DubbingSession(player_process_id, self._remover, self._mixer)
+        session = DubbingSession(player_process_id, self._remover, self._mixer, self._step_length)
         try:
             session.start()
         except Exception:
@@ -300,6 +339,8 @@ def run_audio_engine(
 ) -> None:
     """Entry point of the audio process."""
     log_to_file("audio")
+    # Playing sound does not stop Windows from slowing this process while the video has the focus.
+    run_at_full_speed()
     psutil.Process().nice(psutil.HIGH_PRIORITY_CLASS)
     CoInitialize()
     try:
