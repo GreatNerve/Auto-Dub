@@ -19,6 +19,7 @@ from autodub.audio.sound import (
     milliseconds_to_samples,
 )
 from autodub.audio.spectrum import frequencies_to_sound, sound_to_frequencies
+from autodub.audio.voice_gate import VoiceGate
 from autodub.settings import VoiceRemovalSettings
 
 # The model runs at 44,100 samples per second: 147 for every 160 of ours.
@@ -90,6 +91,7 @@ class DemucsVoiceRemover:
         self._recent_sound = np.zeros((CONTEXT_SECONDS * SAMPLE_RATE, CHANNELS), np.float32)
         self._previous_voice_tail = np.zeros((self._crossfade, CHANNELS), np.float32)
         self._fade_in = np.linspace(0, 1, self._crossfade, dtype=np.float32)[:, None]
+        self._gate = VoiceGate(settings)
 
     @property
     def step_samples(self) -> int:
@@ -122,6 +124,7 @@ class DemucsVoiceRemover:
             time.sleep(max(0.0, step_seconds - taken))
         self._recent_sound[:] = 0
         self._previous_voice_tail[:] = 0
+        self._gate.forget()
         return float(np.percentile(durations[FIRST_WARM_UP_STEPS:], SLOW_STEP_PERCENTILE))
 
     def wake(self) -> None:
@@ -130,24 +133,30 @@ class DemucsVoiceRemover:
         noise = np.random.default_rng(0).normal(0, 0.1, (self._step, CHANNELS))
         self.separate(noise.astype(np.float32))
         self._recent_sound, self._previous_voice_tail = kept
+        self._gate.forget()
 
     def separate(self, step: Samples) -> SeparatedSound:
         """Take the next step and return the separated sound."""
         original = self._advance(step)
+        start = self._output_start()
+        # The voice is also estimated in the sound that follows, to hear a word coming.
+        voice = self._estimate_voice(start, len(self._recent_sound) - start)
         # The crossfade part is separated twice, now and at the next step, and blended.
-        voice = self._estimate_voice(self._output_start(), self._step + self._crossfade)
-        blended = voice[: self._step].copy()
-        blended[: self._crossfade] = (
-            self._fade_in * blended[: self._crossfade]
+        next_tail = voice[self._step : self._step + self._crossfade].copy()
+        voice[: self._crossfade] = (
+            self._fade_in * voice[: self._crossfade]
             + (1 - self._fade_in) * self._previous_voice_tail
         )
-        self._previous_voice_tail = voice[self._step :].copy()
-        return SeparatedSound(background=original - blended, voice=blended)
+        self._previous_voice_tail = next_tail
+        levels = self._gate.levels(self._recent_sound[start:], voice, self._step)
+        taken = voice[: self._step] * levels[:, None]
+        return SeparatedSound(background=original - taken, voice=taken)
 
     def pass_through(self, step: Samples) -> SeparatedSound:
         """Take the next step but return its sound unseparated, which costs no time."""
         original = self._advance(step)
         self._previous_voice_tail[:] = 0
+        self._gate.forget()
         return SeparatedSound(background=original, voice=np.zeros_like(original))
 
     def _output_start(self) -> int:

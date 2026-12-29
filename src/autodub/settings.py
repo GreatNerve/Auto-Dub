@@ -20,6 +20,13 @@ class VoiceRemovalSettings:
     # used: a shorter one means less delay, but more work for the graphics card.
     step_choices_ms: tuple[int, int, int] = (100, 150, 200)
     crossfade_ms: int = 10
+    # Where nobody speaks, the sound is left as it was. Somebody speaks where the voice found is
+    # louder than this, and louder than this share of the whole sound.
+    quietest_voice: float = 0.001
+    quietest_voice_share: float = 0.02
+    # A voice is already taken out this long before it starts and still this long after it ends.
+    voice_look_ahead_ms: int = 100
+    voice_hold_ms: int = 300
 
 
 @dataclass

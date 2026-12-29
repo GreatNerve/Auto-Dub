@@ -25,6 +25,16 @@ def test_both_parts_add_up_to_the_original_without_gaps(remover: DemucsVoiceRemo
     assert rebuilt[delay:] == pytest.approx(sound[: len(rebuilt) - delay], abs=1e-5)
 
 
+def test_sound_without_a_voice_is_left_exactly_as_it_was(remover: DemucsVoiceRemover) -> None:
+    remover.warm_up()
+    moments = np.arange(2 * SAMPLE_RATE) / SAMPLE_RATE
+    melody = 0.2 * np.sin(2 * np.pi * 330 * moments) + 0.1 * np.sin(2 * np.pi * 495 * moments)
+    sound = np.column_stack([melody, melody * 0.7]).astype(np.float32)
+    step = remover.step_samples
+    parts = [remover.separate(sound[i : i + step]) for i in range(0, len(sound), step)]
+    assert not np.concatenate([part.voice for part in parts])[SAMPLE_RATE:].any()
+
+
 def test_letting_sound_through_keeps_it_unchanged(remover: DemucsVoiceRemover) -> None:
     remover.warm_up()
     noise = np.random.default_rng(1).normal(0, 0.1, (remover.step_samples * 3, 2))
