@@ -108,6 +108,8 @@ The 0.5 s delay I quoted is an estimate. Published Demucs speeds are for faster 
 - **Sound delay** went from about 0.56 s to 0.37 s (measured offline): the model looks at 2 s instead of 4, takes 100 ms at a time (longer on a slower card), and the audio process runs at full speed. Separation quality is within 0.2 dB.
 - **Where nobody speaks** the sound is left as it was. This cannot help where the model takes an instrument for a voice, such as strings.
 - **Tried and left out:** taking only the centre of the stereo voice (keeps 7 to 14 dB more of an off-centre voice), keeping laughs and screams with CED (at 2% of speech let through it finds only a quarter to a third of them), and Silero VAD (let 1 to 4% of quiet speech through).
+- **Cleaner voice removal:** HT-Demucs took part of the music and effects out with the voices, and blending its steps in nine ways did not help. A small Mel-Band RoFormer that hears 1 s at a time loses 4 dB of the background under a voice instead of 10 dB, and its level moves by 1.4 dB instead of 4.1 dB (one made-up mix at 2x). It takes about 115 ms a step, so steps are now 150 ms, or 200 ms on a slower card.
+- **Steady English:** each line stays within 2 dB of the usual loudness, keeps one speed from start to end, and fades in and out. In fast shouting, lines start about 0.3 s later in return.
 - Still open: other sites and players, a full 30-minute episode, other graphics cards.
 
 **1. Audio path:** capture, separate, play background. *Check: a 30-minute episode plays without dropouts or growing delay.*

@@ -12,7 +12,7 @@ You found a great show, but it only has subtitles. Reading them means looking aw
 |---|---|
 | 🎭 **A voice for each character** | Women and men always get fitting voices. Auto-Dub learns by itself who is speaking, so a character who comes back sounds the same again. |
 | 🌏 **Your kind of English** | Choose English (US) or English (UK). |
-| 🎵 **Keeps the music** | Only the voices are taken out, and the English voice is as loud as the one it replaces. |
+| 🎵 **Keeps the music** | Only the voices are taken out. The music stays at one steady level, and the English voice is about as loud as the voices in the scene. |
 | ⏩ **Follows your speed** | Watch as fast or as slow as you like. The speech keeps pace with the video. |
 | ⏸️ **Pauses with you** | Pause the video, and the voice waits too. |
 | 🎧 **Follows your headphones** | Connect earbuds in the middle of a scene, and the sound moves along. |
@@ -42,7 +42,7 @@ On a laptop with an RTX 3050, a line is typically spoken about a second after it
 
 ## Get started
 
-You need Windows 11 and a reasonably fast graphics card. Download **AutoDub-Setup.exe** from the [latest release](https://github.com/GreatNerve/Auto-Dub/releases/latest) and run it. The file is not signed, so Windows may warn you: choose **More info**, then **Run anyway**.
+You need Windows 11 and a reasonably fast graphics card. Download **AutoDub-Setup.exe** from the [latest release](https://github.com/GreatNerve/Auto-Dub/releases/latest) and run it. The file is not signed, so Windows may warn you: choose **More info**, then **Run anyway**. Changes made since that release are only in the source code.
 
 <details>
 <summary><b>Rather run it from the source code?</b></summary>
@@ -57,7 +57,7 @@ uv run tools/download_models.py
 uv run autodub
 ```
 
-The models are about 460 MB. One of them is converted on your PC the first time, which takes a few minutes and downloads some extra tools.
+The models are about 740 MB. Two of them are converted on your PC the first time, which takes a few minutes and downloads some extra tools. After an update, run `uv run tools/download_models.py` again, as the models may have changed.
 
 </details>
 
@@ -76,6 +76,8 @@ Then, with Auto-Dub open:
 - **Wrong text is read aloud:** select the subtitle area again. Its position changes when you switch to or from full screen.
 - **No subtitles are found:** keep part of the video visible, because browsers stop drawing a window that is completely covered. If the letters have no dark outline, untick **Subtitles have a dark outline or box**.
 - **The preview is black:** the site is probably copy-protected. Auto-Dub does not work around that.
+- **The sound breaks up:** if **Late steps** or **Dropouts** keep rising, close games and other programs that use the graphics card.
+- **The voice is hard to hear:** lower **Music and effects** a little.
 - **Other sounds are dubbed too:** close other tabs that play sound, as a browser is dubbed as a whole.
 - **A new show has the wrong voices:** press **Start over** next to **Characters**.
 - **The player stays silent afterwards:** start Auto-Dub again, and it gives the player its volume back.
