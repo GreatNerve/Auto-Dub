@@ -75,16 +75,21 @@ def list_application_sounds() -> list[ApplicationSound]:
         for session_number in range(sessions.GetCount()):
             control = sessions.GetSession(session_number).QueryInterface(IAudioSessionControl2)
             session = AudioSession(control)
-            if session.Process:
-                sounds.append(
-                    ApplicationSound(
-                        session.ProcessId,
-                        session.Process.name(),
-                        device.GetId(),
-                        control.GetState() == SESSION_IS_PLAYING,
-                        session.SimpleAudioVolume,
-                    )
+            if not session.Process:
+                continue
+            try:
+                application = session.Process.name()
+            except psutil.NoSuchProcess:
+                continue  # Windows can still list the sound of an application that has ended.
+            sounds.append(
+                ApplicationSound(
+                    session.ProcessId,
+                    application,
+                    device.GetId(),
+                    control.GetState() == SESSION_IS_PLAYING,
+                    session.SimpleAudioVolume,
                 )
+            )
     return sounds
 
 

@@ -1,7 +1,9 @@
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import numpy as np
+import psutil
 import pytest
 
 from autodub.audio import player_volume
@@ -11,6 +13,7 @@ from autodub.audio.player_volume import (
     ApplicationSound,
     PlayerVolume,
     VolumeRecord,
+    list_application_sounds,
     restore_volumes,
 )
 
@@ -91,6 +94,20 @@ def test_hiding_again_keeps_the_first_volume(
     volume.hide()
     assert sounds[0].volume == HIDDEN_VOLUME
     assert volume.original_volume == 0.8
+
+
+def test_applications_that_have_ended_are_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
+    ended, running = MagicMock(ProcessId=1), MagicMock(ProcessId=2)
+    ended.Process.name.side_effect = psutil.NoSuchProcess(1)
+    running.Process.name.return_value = "browser.exe"
+    utilities = MagicMock()
+    devices = utilities.GetDeviceEnumerator.return_value.EnumAudioEndpoints.return_value
+    devices.GetCount.return_value = 1
+    manager = devices.Item.return_value.Activate.return_value.QueryInterface.return_value
+    manager.GetSessionEnumerator.return_value.GetCount.return_value = 2
+    monkeypatch.setattr(player_volume, "AudioUtilities", utilities)
+    monkeypatch.setattr(player_volume, "AudioSession", MagicMock(side_effect=[ended, running]))
+    assert [sound.application for sound in list_application_sounds()] == ["browser.exe"]
 
 
 def test_hidden_sound_is_amplified_back() -> None:
