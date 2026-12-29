@@ -21,6 +21,11 @@ CHUNK_BYTES = 1 << 20
 MOST_ATTEMPTS = 30
 STALLED_SECONDS = 15
 SLOWEST_BYTES_PER_SECOND = 200_000
+# Models made from their download: what the download is saved as, and the script in tools/.
+CONVERSIONS = {
+    "voice_remover": ("htdemucs-955717e8.safetensors", "export_voice_remover.py"),
+    "speech_model": ("kokoro-v1.0.onnx", "add_acting_controls.py"),
+}
 
 
 def is_correct(path: Path, sha256: str) -> bool:
@@ -68,10 +73,10 @@ def continue_download(url: str, unfinished: Path) -> None:
             raise OSError("the connection was closed too early")
 
 
-def convert_voice_remover(source: Path, target: Path) -> None:
-    """Make the voice remover from its download, in a separate environment that uv sets up."""
-    print("Converting the voice remover. This takes a few minutes.", flush=True)
-    converter = PROJECT / "tools" / "export_voice_remover.py"
+def convert(script: str, source: Path, target: Path) -> None:
+    """Make a model from its download, in a separate environment that uv sets up."""
+    print(f"Making {target.name}. This can take a few minutes.", flush=True)
+    converter = PROJECT / "tools" / script
     subprocess.run(["uv", "run", "--quiet", converter, source, target], check=True)
 
 
@@ -79,11 +84,12 @@ def fetch(name: str, model: dict[str, str]) -> bool:
     """Make one model available. Returns whether it is correct."""
     target = MODELS_FOLDER / model["file"]
     if not is_correct(target, model["sha256"]):
-        if name == "voice_remover":
-            original = MODELS_FOLDER / "htdemucs-955717e8.safetensors"
+        if name in CONVERSIONS:
+            saved_as, script = CONVERSIONS[name]
+            original = MODELS_FOLDER / saved_as
             if not original.is_file():
                 download(model["source"], original)
-            convert_voice_remover(original, target)
+            convert(script, original, target)
         else:
             download(model["source"], target)
     correct = is_correct(target, model["sha256"])

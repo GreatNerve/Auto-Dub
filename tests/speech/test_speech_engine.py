@@ -3,6 +3,8 @@ import pytest
 
 from autodub.audio.sound import SAMPLE_RATE
 from autodub.model_store import ModelStore
+from autodub.speech.delivery import Delivery
+from autodub.speech.manner import measure_manner
 from autodub.speech.speech_engine import (
     KokoroSpeechEngine,
     _clear_tone,
@@ -24,6 +26,14 @@ def test_speaks_as_fast_as_asked(engine: KokoroSpeechEngine, voice: str) -> None
     assert 2 < normal / SAMPLE_RATE < 5
     assert 0.4 < double / normal < 0.7
     assert 0.65 < fastest / double < 0.85
+
+
+def test_a_delivery_raises_the_voice_for_that_line_only(engine: KokoroSpeechEngine) -> None:
+    plain = measure_manner(engine.speak(LINE, "af_heart", 1.0))
+    raised = measure_manner(engine.speak(LINE, "af_heart", 1.0, Delivery(pitch_scale=1.1)))
+    after = measure_manner(engine.speak(LINE, "af_heart", 1.0))
+    assert raised.pitch_hz / plain.pitch_hz == pytest.approx(1.1, abs=0.04)
+    assert after.pitch_hz == pytest.approx(plain.pitch_hz, rel=0.02)
 
 
 def test_survives_a_line_without_words(engine: KokoroSpeechEngine) -> None:

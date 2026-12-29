@@ -6,6 +6,8 @@ import pytest
 from autodub.audio.sound import SAMPLE_RATE, Samples
 from autodub.settings import SpeechSettings
 from autodub.speech import voice_director
+from autodub.speech.delivery import NEUTRAL, State, delivery_of
+from autodub.speech.manner import Manner
 from autodub.speech.pace import SpeechPace
 from autodub.speech.voice_director import VoiceDirector
 from autodub.speech.voiceprint import Voiceprint
@@ -166,3 +168,18 @@ def test_can_start_over() -> None:
     scene.director.forget_characters()
     assert scene.director.character_count == 0
     assert scene.line(2, WOMAN) == "af_heart"
+
+
+def test_a_line_spoken_unlike_the_usual_ones_is_acted(monkeypatch: pytest.MonkeyPatch) -> None:
+    spoken = [Manner(level_db=-30, pitch_hz=200, brightness_db=-10)]
+    monkeypatch.setattr(voice_director, "measure_manner", lambda _heard: spoken[0])
+    scene = Scene()
+    for _ in range(4):
+        scene.line(1, WOMAN)
+    assert scene.director.delivery() == NEUTRAL
+    spoken[0] = Manner(level_db=-25, pitch_hz=200, brightness_db=-4)
+    scene.line(1, WOMAN)
+    assert scene.director.delivery() == delivery_of(State.RAISED)
+    scene.director.forget_characters()
+    scene.line(1, WOMAN)
+    assert scene.director.delivery() == NEUTRAL

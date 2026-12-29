@@ -7,7 +7,8 @@ from pathlib import Path
 from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules
 
 PROJECT = Path(SPECPATH).parent
-MODELS_NOT_NEEDED = {"htdemucs-955717e8.safetensors"}
+# Downloads that the other files in models/ are made from.
+MODELS_NOT_NEEDED = {"htdemucs-955717e8.safetensors", "kokoro-v1.0.onnx"}
 
 datas = [
     (str(PROJECT / "LICENSE"), "."),

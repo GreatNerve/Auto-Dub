@@ -176,8 +176,8 @@ class DubbingPipeline:
         if hasattr(self, "_audio"):
             self._audio.close(CLOSING_SECONDS)
 
-    def _play(self, speech: Samples, overlap_seconds: float) -> None:
-        self._audio.send(PlaySpeech(speech, overlap_seconds))
+    def _play(self, speech: Samples, overlap_seconds: float, line_began_at: float | None) -> None:
+        self._audio.send(PlaySpeech(speech, overlap_seconds, line_began_at))
 
     def _hurry(self, factor: float) -> None:
         self._audio.send(HurrySpeech(factor))
