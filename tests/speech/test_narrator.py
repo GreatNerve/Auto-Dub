@@ -7,6 +7,7 @@ import pytest
 from autodub.audio.sound import SAMPLE_RATE, Samples
 from autodub.audio.tempo import change_tempo
 from autodub.settings import SpeechSettings
+from autodub.speech.delivery import NEUTRAL, Delivery
 from autodub.speech.narrator import Narrator, catch_up_factor, hurry_factor
 from autodub.speech.pace import SpeechPace
 from autodub.subtitle_line import SubtitleLine
@@ -22,7 +23,8 @@ class FakeEngine:
     def voices(self) -> list[str]:
         return ["him", "her"]
 
-    def speak(self, text: str, voice: str, speed: float) -> Samples:
+    def speak(self, text: str, voice: str, speed: float, delivery: Delivery = NEUTRAL) -> Samples:
+        self.delivery = delivery
         if voice == "her":
             self.spoken.append(text)
         return np.zeros(int(self.seconds * SAMPLE_RATE), np.float32)
@@ -33,6 +35,9 @@ class FakeVoices:
 
     def choose(self, _line: SubtitleLine) -> str:
         return "her"
+
+    def delivery(self) -> Delivery:
+        return Delivery(pitch_scale=1.05)
 
 
 def test_speaks_faster_only_when_behind() -> None:
@@ -159,12 +164,13 @@ def test_only_different_people_speak_at_the_same_time() -> None:
 
 
 @pytest.mark.parametrize("follow_acting", [True, False])
-def test_the_start_of_a_line_is_passed_on_only_to_follow_its_acting(follow_acting: bool) -> None:
+def test_a_line_is_acted_only_if_wanted(follow_acting: bool) -> None:
     settings = SpeechSettings(follow_acting=follow_acting)
     starts: list[float | None] = []
     played = threading.Event()
+    engine = FakeEngine(seconds=0.1)
     narrator = Narrator(
-        FakeEngine(seconds=0.1),
+        engine,
         FakeVoices(),
         SpeechPace(settings),
         settings,
@@ -176,3 +182,4 @@ def test_the_start_of_a_line_is_passed_on_only_to_follow_its_acting(follow_actin
     assert played.wait(5)
     narrator.close()
     assert starts == [line.appeared_at if follow_acting else None]
+    assert engine.delivery == (Delivery(pitch_scale=1.05) if follow_acting else NEUTRAL)

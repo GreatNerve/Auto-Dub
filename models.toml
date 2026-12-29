@@ -8,11 +8,11 @@ licence = "MIT"
 sha256 = "e9b0a6fac3623ac58e44c39db9cb3f9b6688b10d7e252d556cb0dea7ea026a8b"
 
 [speech_model]
-file = "kokoro-v1.0.onnx"
-version = "Kokoro-82M v1.0"
+file = "kokoro-v1.0-acting.onnx"
+version = "Kokoro-82M v1.0, with pitch controls added by tools/add_acting_controls.py"
 source = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/kokoro-v1.0.onnx"
 licence = "Apache-2.0"
-sha256 = "beb0d1848dee9a49da392cc3df26958d46cfa35d321edf434f52949153f0df3a"
+sha256 = "1eecdeb2491d7a607908821cba2c50724aa0af462d0a080eb5ac104166cdf283"
 
 [speech_voices]
 file = "voices-v1.0.bin"

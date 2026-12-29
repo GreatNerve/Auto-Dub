@@ -12,6 +12,7 @@ from typing import Protocol
 from autodub.audio.sound import SAMPLE_RATE, Samples
 from autodub.audio.tempo import change_tempo
 from autodub.settings import SpeechSettings
+from autodub.speech.delivery import NEUTRAL, Delivery
 from autodub.speech.pace import SpeechPace
 from autodub.speech.speech_engine import SpeechEngine
 from autodub.subtitle_line import SubtitleLine
@@ -47,6 +48,9 @@ class VoiceSource(Protocol):
 
     def choose(self, line: SubtitleLine) -> str:
         """Return the voice for a line that has just started."""
+
+    def delivery(self) -> Delivery:
+        """Return how to act the line for which a voice was chosen last."""
 
 
 class Narrator:
@@ -135,7 +139,8 @@ class Narrator:
     def _speak(self, line: SubtitleLine) -> None:
         speed = self._pace.speed(line.text)
         voice = self._voices.choose(line)
-        speech = self._engine.speak(line.text, voice, speed)
+        delivery = self._voices.delivery() if self._settings.follow_acting else NEUTRAL
+        speech = self._engine.speak(line.text, voice, speed, delivery)
 
         with self._changed:
             now = time.monotonic()

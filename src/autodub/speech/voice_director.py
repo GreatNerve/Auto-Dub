@@ -12,6 +12,8 @@ from autodub.audio.sound import SAMPLE_RATE, Samples
 from autodub.audio.tempo import change_tempo
 from autodub.settings import SpeechSettings
 from autodub.speech.character_memory import Character, CharacterMemory, VoiceSound
+from autodub.speech.delivery import NEUTRAL, ActingMemory, Delivery
+from autodub.speech.manner import Manner, measure_manner
 from autodub.speech.pace import SpeechPace
 from autodub.speech.voice_gender import GenderListener
 from autodub.speech.voiceprint import VoiceprintMaker
@@ -60,6 +62,9 @@ class VoiceDirector:
         self._memory = CharacterMemory()
         self._speaking: tuple[float, Character] | None = None
         self._last_was_female = True
+        self._acting = ActingMemory()
+        self._manner: Manner | None = None
+        self._delivery = NEUTRAL
 
     def hear(self, ended_at: float, sound: Samples) -> None:
         """Listen to the original sound."""
@@ -70,6 +75,7 @@ class VoiceDirector:
         with self._lock:
             self._memory = CharacterMemory()
             self._speaking = None
+            self._acting.forget()
 
     @property
     def character_count(self) -> int:
@@ -79,17 +85,23 @@ class VoiceDirector:
     def choose(self, line: SubtitleLine) -> str:
         """Return the voice for a line that has just started."""
         knows_by_position = line.speaker_position > 0 and self.character_count > 1
+        self._manner = None
         start = None if knows_by_position else self._listen_to_start(line)
         with self._lock:
             character = self._recognise(line, start)
             if line.speaker_position == 0:
                 self._speaking = (line.appeared_at, character)
             self._last_was_female = self._is_female(character, start)
+            self._delivery = self._acting.delivery(self._manner, character.number)
             if not self._settings.voice_for_each_character:
                 return self._common_voice(self._last_was_female)
             if not character.english_voice:
                 character.english_voice = self._unused_voice(self._last_was_female)
             return self._fitting_voice(character, self._last_was_female)
+
+    def delivery(self) -> Delivery:
+        """Return how to act the line for which a voice was chosen last."""
+        return self._delivery
 
     def line_finished(self, appeared_at: float, disappeared_at: float, speaker_count: int) -> None:
         """Learn from a whole line, which describes a voice better than its start did."""
@@ -132,6 +144,7 @@ class VoiceDirector:
             time.sleep(WAIT_STEP_SECONDS)
         if self._seconds_in_video(heard) < SHORTEST_START_SECONDS or _is_silent(heard):
             return None
+        self._manner = measure_manner(heard)
         return self._describe(heard)
 
     def _describe(self, heard: Samples) -> VoiceSound:

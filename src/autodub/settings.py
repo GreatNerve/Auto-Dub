@@ -49,7 +49,7 @@ class SpeechSettings:
     """Which voices speak and how fast."""
 
     voice_for_each_character: bool = True
-    # Speak each line as loud as the original was. Off: every line sounds alike.
+    # Speak each line as loud and as high as the original was. Off: every line sounds alike.
     follow_acting: bool = True
     accent: str = "American"
     male_voice: str = "am_michael"
