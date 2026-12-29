@@ -32,7 +32,7 @@ Small, specialised models work together, all on your own computer:
 
 | Job | Model | Licence |
 |---|---|---|
-| Taking the voices out of the sound | [HT-Demucs](https://github.com/adefossez/demucs) | MIT |
+| Taking the voices out of the sound | [Mel-Band RoFormer small](https://huggingface.co/Aname-Tommy/Mel_Band_Roformer_small) | MIT |
 | Reading the subtitles | [PP-OCR](https://github.com/PaddlePaddle/PaddleOCR) through [RapidOCR](https://github.com/RapidAI/RapidOCR) | Apache 2.0 |
 | Recognising who speaks | [CAM++ and ERes2NetV2](https://github.com/modelscope/3D-Speaker) | Apache 2.0 |
 | Telling women from men | [CED](https://github.com/RicherMans/CED) | Apache 2.0 |

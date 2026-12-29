@@ -44,7 +44,7 @@ from autodub.audio.sound import (
 )
 from autodub.audio.speakers import FollowingSpeakers
 from autodub.audio.step_length import StepLength
-from autodub.audio.voice_remover import DemucsVoiceRemover, VoiceRemover
+from autodub.audio.voice_remover import RoformerVoiceRemover, VoiceRemover
 from autodub.full_speed import run_at_full_speed
 from autodub.log_file import log_to_file
 from autodub.settings import Settings
@@ -262,7 +262,7 @@ class AudioEngine:
         """Load the voice remover."""
         self._commands = commands
         self._events = events
-        self._remover = DemucsVoiceRemover(model_path, settings.voice_removal)
+        self._remover = RoformerVoiceRemover(model_path, settings.voice_removal)
         self._step_length = StepLength(settings.voice_removal.step_choices_ms)
         self._is_fast_enough = self._step_length.choose(self._time_slow_step)
         self._remover.use_step(self._step_length.step_ms)

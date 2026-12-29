@@ -18,7 +18,7 @@ class VoiceRemovalSettings:
 
     # How much new sound is separated at a time. The shortest that the computer keeps up with is
     # used: a shorter one means less delay, but more work for the graphics card.
-    step_choices_ms: tuple[int, int, int] = (100, 150, 200)
+    step_choices_ms: tuple[int, int] = (150, 200)
     crossfade_ms: int = 10
     # Where nobody speaks, the sound is left as it was. Somebody speaks where the voice found is
     # louder than this, and louder than this share of the whole sound.

@@ -13,9 +13,9 @@ def two_tones(length: int) -> np.ndarray:
 def test_sound_survives_the_way_there_and_back() -> None:
     sound = two_tones(44_100)
     frequencies = sound_to_frequencies(sound)
-    assert frequencies.shape == (4, FREQUENCIES, 44)
-    rebuilt = frequencies_to_sound(frequencies, 10_000, 30_000)
-    assert rebuilt == pytest.approx(sound[:, 10_000:30_000], abs=1e-4)
+    assert frequencies.shape == (2, 101, FREQUENCIES)
+    rebuilt = frequencies_to_sound(frequencies, 10_000, 44_100)
+    assert rebuilt == pytest.approx(sound[:, 10_000:], abs=1e-4)
 
 
 def test_any_part_is_the_same_as_that_part_of_the_whole() -> None:

@@ -23,7 +23,7 @@ STALLED_SECONDS = 15
 SLOWEST_BYTES_PER_SECOND = 200_000
 # Models made from their download: what the download is saved as, and the script in tools/.
 CONVERSIONS = {
-    "voice_remover": ("htdemucs-955717e8.safetensors", "export_voice_remover.py"),
+    "voice_remover": ("melband-roformer-small.ckpt", "export_voice_remover.py"),
     "speech_model": ("kokoro-v1.0.onnx", "add_acting_controls.py"),
 }
 
