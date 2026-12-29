@@ -105,6 +105,9 @@ The 0.5 s delay I quoted is an estimate. Published Demucs speeds are for faster 
 - In anime, boys speak around 210 Hz and girls around 340 Hz, so 240 Hz separates them.
 - **Setup file:** PyTorch made up 4.2 of 5 GB, so voice removal now runs through ONNX Runtime with DirectML, which also supports other graphics cards. One step takes 112 ms on the RTX 3050 and the result is 45 to 55 dB close to the original model. DirectML's graph fusion must stay off: with it, the output is garbage.
 - A browser stops drawing when another window covers it completely, so its subtitles cannot be read then.
+- **Sound delay** went from about 0.56 s to 0.37 s (measured offline): the model looks at 2 s instead of 4, takes 100 ms at a time (longer on a slower card), and the audio process runs at full speed. Separation quality is within 0.2 dB.
+- **Where nobody speaks** the sound is left as it was. This cannot help where the model takes an instrument for a voice, such as strings.
+- **Tried and left out:** taking only the centre of the stereo voice (keeps 7 to 14 dB more of an off-centre voice), keeping laughs and screams with CED (at 2% of speech let through it finds only a quarter to a third of them), and Silero VAD (let 1 to 4% of quiet speech through).
 - Still open: other sites and players, a full 30-minute episode, other graphics cards.
 
 **1. Audio path:** capture, separate, play background. *Check: a 30-minute episode plays without dropouts or growing delay.*
