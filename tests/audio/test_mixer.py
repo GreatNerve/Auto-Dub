@@ -18,7 +18,7 @@ def step_of_sound(background: float, voice: float) -> SeparatedSound:
 
 
 def test_removes_the_original_voice_and_adds_speech() -> None:
-    mixer = Mixer(MixerSettings(), STEP)
+    mixer = Mixer(MixerSettings(background_level=1.0), STEP)
     mixer.add_original(step_of_sound(0.2, 0.5))
     mixer.render(SAFETY)
     mixer.add_speech(np.full(100, 0.3, np.float32))
@@ -106,17 +106,6 @@ def test_speech_waits_while_the_video_is_paused() -> None:
     assert mixer.render(600) == pytest.approx(0.3, abs=ECHO)
 
 
-def test_waiting_speech_can_be_hurried_to_make_room() -> None:
-    mixer = Mixer(MixerSettings(), STEP)
-    second = 48_000
-    mixer.add_speech(np.full(second, 0.2, np.float32))
-    mixer.hurry_speech(1.5)
-    mixer.add_speech(np.full(second, 0.4, np.float32))
-    played = mixer.render(2 * second)[:, 0]
-    assert np.count_nonzero(played > 0.35) == pytest.approx(second, rel=0.03)
-    assert np.count_nonzero(played > 0.05) == pytest.approx(second + second / 1.5, rel=0.05)
-
-
 def test_a_line_may_begin_before_the_last_one_ends() -> None:
     mixer = Mixer(MixerSettings(), STEP)
     mixer.add_speech(np.full(4800, 0.3, np.float32))
@@ -137,21 +126,9 @@ def render_in_blocks(mixer: Mixer, sample_count: int, block: int = 480) -> np.nd
     return np.concatenate([mixer.render(block) for _ in range(sample_count // block)])
 
 
-def test_hurrying_a_line_makes_no_click_and_no_hole() -> None:
-    mixer = Mixer(MixerSettings(), STEP)
-    mixer.add_speech(tone(0.3, 24_000))
-    before = render_in_blocks(mixer, 4_800)
-    mixer.hurry_speech(1.25)
-    played = np.concatenate([before, render_in_blocks(mixer, 9_600)])[:, 0]
-    steepest = 0.3 * 2 * np.pi * 300 / 48_000
-    assert np.abs(np.diff(played)).max() < 1.3 * steepest
-    loudness = np.sqrt((played.reshape(-1, 480) ** 2).mean(axis=1))
-    assert loudness.min() > 0.8 * loudness.max()
-
-
 def background_under_speech(level: float) -> np.ndarray:
     """Return the level of a background at each step while low speech is played on top."""
-    mixer = Mixer(MixerSettings(), STEP)
+    mixer = Mixer(MixerSettings(background_level=1.0), STEP)
     sound = tone(level, STEP, 1000)
     step = SeparatedSound(np.stack([sound, sound], axis=1), np.zeros((STEP, 2), np.float32))
     played = []

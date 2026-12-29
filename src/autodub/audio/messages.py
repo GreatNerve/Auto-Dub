@@ -31,13 +31,6 @@ class PlaySpeech:
 
 
 @dataclass(frozen=True)
-class HurrySpeech:
-    """Speed up the speech still waiting, to make room for the next line."""
-
-    factor: float
-
-
-@dataclass(frozen=True)
 class ChangeMixer:
     """Use new loudness levels."""
 
@@ -56,7 +49,7 @@ class Quit:
     """End the audio process."""
 
 
-Command = StartDubbing | StopDubbing | PlaySpeech | HurrySpeech | ChangeMixer | SetBypass | Quit
+Command = StartDubbing | StopDubbing | PlaySpeech | ChangeMixer | SetBypass | Quit
 
 
 @dataclass(frozen=True)

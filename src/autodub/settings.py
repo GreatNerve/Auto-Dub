@@ -33,7 +33,8 @@ class VoiceRemovalSettings:
 class MixerSettings:
     """Loudness of each part of the sound, where 1.0 is unchanged."""
 
-    background_level: float = 1.0
+    # A little lower all the time, so that the English is clear without the music moving.
+    background_level: float = 0.75
     dub_level: float = 1.0
     original_voice_level: float = 0.0
     safety_buffer_ms: int = 40

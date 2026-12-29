@@ -30,8 +30,8 @@ LINES_BEFORE_FOLLOWING = 3
 PAUSES_DB = 1.6
 # Only the start of a line has been heard, so only part of the difference is followed.
 FOLLOWED_SHARE = 0.8
-# A whisper must stay clear over the music, and a shout must not startle.
-MOST_QUIETER_DB, MOST_LOUDER_DB = 5.0, 6.0
+# More than this from line to line sounds restless.
+MOST_QUIETER_DB, MOST_LOUDER_DB = 2.0, 2.0
 # Speech is never made so loud that its peaks pass this.
 HIGHEST_PEAK = 0.9
 
