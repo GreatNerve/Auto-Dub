@@ -32,6 +32,9 @@ RATE_CONVERSION_MARGIN = 32
 # that, quality drops sharply (arXiv 2609.35397).
 MODEL_LOOKAHEAD_MS = 93
 SILENCE_LEVEL = 1e-4
+# The graphics card falls asleep within seconds, and the first step after that takes 0.3 s. So
+# the model goes on through a pause of up to this long.
+LONGEST_AWAKE_SECONDS = 60
 # The model multiplies the average squared loudness by 65,504, the largest number it can hold.
 # At a loudness of 1 that overflows for about half of all sound, so it must stay well below.
 MODEL_LOUDNESS = 0.5
@@ -92,6 +95,7 @@ class DemucsVoiceRemover:
         self._previous_voice_tail = np.zeros((self._crossfade, CHANNELS), np.float32)
         self._fade_in = np.linspace(0, 1, self._crossfade, dtype=np.float32)[:, None]
         self._gate = VoiceGate(settings)
+        self._silent_samples = 0
 
     @property
     def step_samples(self) -> int:
@@ -171,7 +175,11 @@ class DemucsVoiceRemover:
     def _estimate_voice(self, start: int, length: int) -> Samples:
         """Return only the voice in the given part of the recent sound."""
         if float(self._recent_sound.std()) < SILENCE_LEVEL:
+            self._silent_samples += self._step
+            if self._silent_samples <= LONGEST_AWAKE_SECONDS * SAMPLE_RATE:
+                self._run_model(start, length)
             return np.zeros((length, CHANNELS), np.float32)
+        self._silent_samples = 0
         voice = self._run_model(start, length)
         if not np.isfinite(voice).all():
             # Invalid numbers would silence everything, so the original is played instead.
@@ -180,7 +188,7 @@ class DemucsVoiceRemover:
         return voice
 
     def _run_model(self, start: int, length: int) -> Samples:
-        scale = float(self._recent_sound.std()) / MODEL_LOUDNESS
+        scale = max(float(self._recent_sound.std()), SILENCE_LEVEL) / MODEL_LOUDNESS
         sound = resample_poly(self._recent_sound.T / scale, MODEL_SAMPLES, OUR_SAMPLES, axis=1)
         sound = np.ascontiguousarray(sound, np.float32)
         voice_sound, voice_frequencies = self._session.run(

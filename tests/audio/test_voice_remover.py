@@ -97,3 +97,21 @@ def test_sound_is_let_through_when_the_model_gives_no_usable_result(
     separated = [remover.separate(step) for _ in range(3)][-1]
     assert np.abs(separated.background).max() == pytest.approx(0.1)
     assert not separated.voice.any()
+
+
+def test_a_pause_keeps_the_graphics_card_awake_but_not_forever(
+    remover: DemucsVoiceRemover, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    remover.warm_up()
+    runs = []
+
+    def run_model(_start: int, length: int) -> np.ndarray:
+        runs.append(length)
+        return np.full((length, 2), 0.1, np.float32)
+
+    monkeypatch.setattr(remover, "_run_model", run_model)
+    silence = np.zeros((remover.step_samples, 2), np.float32)
+    steps_a_minute = 60 * SAMPLE_RATE // remover.step_samples
+    separated = [remover.separate(silence) for _ in range(steps_a_minute + 50)]
+    assert len(runs) == steps_a_minute
+    assert not any(part.voice.any() or part.background.any() for part in separated)
