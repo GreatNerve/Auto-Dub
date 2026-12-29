@@ -95,6 +95,8 @@ class Mixer:
     def use_step(self, step_samples: int) -> None:
         """Expect original sound this much at a time from now on."""
         with self._lock:
+            # Shorter steps need less sound waiting; otherwise the delay would stay as it was.
+            self._original.skip(self._step_samples - step_samples)
             self._step_samples = step_samples
 
     def add_original(self, sound: SeparatedSound) -> None:

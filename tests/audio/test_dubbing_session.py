@@ -164,3 +164,22 @@ def test_speech_waits_once_the_listener_has_heard_the_video_stop(
     assert session.status().player_is_paused
     hear(session, 10, 0.1)
     assert not speech_held[-1]
+
+
+def test_trouble_is_logged_once_with_numbers(
+    session: engine.DubbingSession,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    session.log_trouble()
+    assert not caplog.records
+    moments = iter(range(0, 10_000))
+    monkeypatch.setattr(engine.time, "perf_counter", lambda: next(moments) * 0.15)
+    session._capture.sounds.append(sound(100))
+    work(session)
+    session._mixer.render(milliseconds_to_samples(1000))
+    session.log_trouble()
+    session.log_trouble()
+    assert [record.getMessage() for record in caplog.records] == [
+        "Slow steps 1 (slowest 150 ms), let through 0, dropouts 1"
+    ]

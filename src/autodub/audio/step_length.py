@@ -11,6 +11,9 @@ LARGEST_SHARE_OF_STEP = 0.85
 # So many late steps among the recent ones mean that this computer is not keeping up after all.
 MOST_LATE_STEPS = 5
 RECENT_STEPS = 50
+# A shorter step returns after keeping up with it for this long. The wait doubles each time, so
+# that a computer that is only just too slow does not keep changing.
+FIRST_WAIT_MS = 30_000
 
 
 class StepLength:
@@ -21,6 +24,8 @@ class StepLength:
         self._choices = choices_ms
         self._index = 0
         self._recent_were_late: deque[bool] = deque(maxlen=RECENT_STEPS)
+        self._kept_up_ms = 0
+        self._wait_ms = FIRST_WAIT_MS
 
     @property
     def step_ms(self) -> int:
@@ -40,12 +45,24 @@ class StepLength:
                 return True
         return taken_ms < self.step_ms
 
-    def became_longer_after(self, taken_ms: float) -> bool:
-        """Note how long a step took. Returns True if a longer step is used from now on."""
+    def changed_after(self, taken_ms: float) -> bool:
+        """Note how long a step took. Returns True if another step length is used from now on."""
         self._recent_were_late.append(taken_ms > self.step_ms)
         is_longest = self._index == len(self._choices) - 1
-        if is_longest or sum(self._recent_were_late) < MOST_LATE_STEPS:
+        if not is_longest and sum(self._recent_were_late) >= MOST_LATE_STEPS:
+            self._move(1)
+            return True
+        if self._index == 0:
             return False
-        self._index += 1
-        self._recent_were_late.clear()
+        fits_shorter = taken_ms <= self._choices[self._index - 1] * LARGEST_SHARE_OF_STEP
+        self._kept_up_ms = self._kept_up_ms + self.step_ms if fits_shorter else 0
+        if self._kept_up_ms < self._wait_ms:
+            return False
+        self._wait_ms *= 2
+        self._move(-1)
         return True
+
+    def _move(self, places: int) -> None:
+        self._index += places
+        self._recent_were_late.clear()
+        self._kept_up_ms = 0

@@ -202,3 +202,12 @@ def test_peaks_are_rounded_off_instead_of_cut() -> None:
     output = render_in_blocks(mixer, STEP)
     assert output.max() < 1
     assert np.count_nonzero(output > 0.9999) == 0
+
+
+def test_a_shorter_step_also_shortens_the_wait() -> None:
+    mixer = Mixer(MixerSettings(), milliseconds_to_samples(150))
+    mixer.add_original(step_of_sound(0.1, 0.0))
+    mixer.add_original(step_of_sound(0.1, 0.0))
+    before = mixer.waiting_ms
+    mixer.use_step(milliseconds_to_samples(100))
+    assert mixer.waiting_ms == pytest.approx(before - 50)

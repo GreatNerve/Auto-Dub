@@ -95,6 +95,10 @@ class DubbingSession:
         self._separating: Future[SeparatedSound] | None = None
         self._separation_ms = 0.0
         self._late_steps = 0
+        self._slow_steps = 0
+        self._slowest_ms = 0.0
+        self._dropouts_before = mixer.dropouts
+        self._logged_trouble = (0, 0, 0)
 
     def start(self) -> None:
         """Hide the player, then record it and play the mix."""
@@ -130,7 +134,7 @@ class DubbingSession:
             waiting = len(self._recorded) + self._remover.lookahead_samples
             ended_at = time.time() - samples_to_milliseconds(waiting) / 1000
             self._voice_loudness.hear(separated.voice, ended_at)
-            self._lengthen_steps_if_too_slow()
+            self._adjust_step_length()
         step_samples = self._remover.step_samples
         if len(self._recorded) < step_samples:
             return False
@@ -142,11 +146,14 @@ class DubbingSession:
         self._separating = self._separator.submit(self._separate, step)
         return True
 
-    def _lengthen_steps_if_too_slow(self) -> None:
-        """Take longer steps if this computer turns out too slow, for example with a video."""
-        if self._step_length.became_longer_after(self._separation_ms):
+    def _adjust_step_length(self) -> None:
+        """Take longer steps while this computer is too slow, for example with a video."""
+        if self._separation_ms > self._step_length.step_ms:
+            self._slow_steps += 1
+            self._slowest_ms = max(self._slowest_ms, self._separation_ms)
+        if self._step_length.changed_after(self._separation_ms):
             step_ms = self._step_length.step_ms
-            logger.warning("Voice removal is too slow; separating %d ms at a time", step_ms)
+            logger.warning("The graphics card's speed changed; separating %d ms at a time", step_ms)
             self._remover.use_step(step_ms)
             self._mixer.use_step(self._remover.step_samples)
 
@@ -167,6 +174,20 @@ class DubbingSession:
             return None
         sound, self._unreported = np.concatenate(self._unreported), []
         return HeardSound(time.time(), sound.mean(axis=1))
+
+    def log_trouble(self) -> None:
+        """Log what could be heard as a gap or a voice, if there was any since the last call."""
+        dropouts = self._mixer.dropouts - self._dropouts_before
+        trouble = (self._slow_steps, self._late_steps, dropouts)
+        if trouble != self._logged_trouble:
+            self._logged_trouble = trouble
+            logger.warning(
+                "Slow steps %d (slowest %.0f ms), let through %d, dropouts %d",
+                self._slow_steps,
+                self._slowest_ms,
+                self._late_steps,
+                dropouts,
+            )
 
     def status(self) -> EngineStatus:
         """Return the current measurements."""
@@ -274,6 +295,7 @@ class AudioEngine:
                 if time.monotonic() >= next_status_at and not self._session.is_separating:
                     next_status_at = time.monotonic() + STATUS_SECONDS
                     self._events.put(self._session.status())
+                    self._session.log_trouble()
         finally:
             self._end_session()
 
