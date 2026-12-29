@@ -67,7 +67,7 @@ class SpeechSettings:
     # Follow the playback speed of the video. The manual speed is used when this is off.
     automatic_speed: bool = True
     manual_speed: float = 1.5
-    fastest_catch_up: float = 1.25
+    fastest_catch_up: float = 1.35
     longest_waiting_lines: int = 2
     latest_start_seconds: float = 2.0
 

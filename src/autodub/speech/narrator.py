@@ -17,7 +17,7 @@ from autodub.speech.pace import SpeechPace
 from autodub.speech.speech_engine import SpeechEngine
 from autodub.subtitle_line import SubtitleLine
 
-BACKLOG_FOR_FULL_CATCH_UP_SECONDS = 1.5
+BACKLOG_FOR_FULL_CATCH_UP_SECONDS = 1.0
 IGNORED_BACKLOG_SECONDS = 0.2
 # Lines wait here rather than in the mixer, so that outdated ones can still be dropped.
 MOST_PREPARED_SECONDS = 1.0
